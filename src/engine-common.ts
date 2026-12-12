@@ -83,6 +83,8 @@ export interface EngineSettings extends ModelProviderSettings {
   bankQuiz?: boolean;
   /** A new learner is placed with bank questions marked by code, not model turns. */
   codePlacement?: boolean;
+  /** Save one line per study turn to _logs/usage, for fitting the learner model (usage-log.ts). Default on. */
+  recordUsage?: boolean;
   /** How the study policy weighs its components. Affects what is suggested, never what a level is. */
   weights?: PolicyWeights;
   /** Minutes the learner has for this sitting. */
