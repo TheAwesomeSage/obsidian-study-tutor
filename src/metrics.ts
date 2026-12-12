@@ -5,6 +5,7 @@
 
 import { Attempt, normaliseAttempt, skillEvidence } from "./evidence";
 import { BrierComparison, bktAll, brierComparison } from "./bkt";
+import { memoryBrier, memoryReplay } from "./learner-model";
 import { bridgeComparison, timeToIndependence } from "./structures";
 
 /** Said with every summary: a count of calls is not a saving. */
@@ -52,6 +53,12 @@ export interface MetricsSummary {
   kinds: { byTaskType: Record<string, number>; bridges: number; bridgesCorrect: number; outcomeChecks: number; criteria: Record<string, number> };
   /** BKT (shadow) against the existing estimate, over every unaided answer. */
   shadow: BrierComparison;
+  /**
+   * The memory-and-knowledge model (learner-model.ts, shadow) over the same unaided answers, per
+   * topic folder then pooled. Prerequisites and lesson days are not read here, so its prerequisite
+   * prior is off and lessons are seen only through helped answers.
+   */
+  memory: { n: number; brier: number | null };
   notRecorded: string[];
   caveat: string;
 }
@@ -148,6 +155,7 @@ export function summariseMetrics(input: MetricsInput): MetricsSummary {
       criteria: count(checks.flatMap((c) => (Array.isArray(c.criteria) ? c.criteria : []).map((x) => (typeof x?.verdict === "string" ? x.verdict : "unknown")))),
     },
     shadow: brierComparison(Object.values(input.attempts).flatMap((list) => bktAll(list))),
+    memory: pooledMemory(Object.values(input.attempts)),
     notRecorded: NOT_RECORDED,
     caveat: CALL_COUNT_CAVEAT,
   };
@@ -231,9 +239,24 @@ export function metricsReport(s: MetricsSummary): string {
     "## BKT (shadow, not used for decisions)",
     `- Unaided answers scored: ${s.shadow.n}. Brier (lower is better): BKT ${f2(s.shadow.bkt)}, existing estimate ${f2(s.shadow.estimate)}.`,
     `- With stated confidence: ${s.shadow.rated}. On those: BKT ${f2(s.shadow.bktRated)}, estimate ${f2(s.shadow.estimateRated)}, learner confidence ${f2(s.shadow.confidence)}.`,
+    `- Memory model (shadow, not used for decisions): Brier ${f2(s.memory.brier)} over ${s.memory.n} answers, the same ones BKT scores. Below about 100 answers the difference from BKT is mostly noise.`,
     "",
     "## Not recorded by the plugin",
     ...s.notRecorded.map((x) => `- ${x}`),
     "",
   ].join("\n");
+}
+
+/** The memory model's Brier score pooled over topic folders, each replayed on its own. */
+function pooledMemory(lists: Attempt[][]): { n: number; brier: number | null } {
+  let n = 0;
+  let sum = 0;
+  for (const list of lists) {
+    const r = memoryReplay(list, { params: { prereqPrior: false } });
+    const b = memoryBrier(r);
+    if (b === null) continue;
+    n += r.steps.length;
+    sum += b * r.steps.length;
+  }
+  return { n, brier: n ? sum / n : null };
 }

@@ -83,6 +83,8 @@ export interface EngineSettings extends ModelProviderSettings {
   bankQuiz?: boolean;
   /** A new learner is placed with bank questions marked by code, not model turns. */
   codePlacement?: boolean;
+  /** Placement asks where it learns most across the prerequisite map, with an optional self-rating first (placement-model.ts). Off by default. */
+  adaptivePlacement?: boolean;
   /** How the study policy weighs its components. Affects what is suggested, never what a level is. */
   weights?: PolicyWeights;
   /** Minutes the learner has for this sitting. */

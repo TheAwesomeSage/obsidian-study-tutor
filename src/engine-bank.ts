@@ -20,6 +20,9 @@ import { CodeRunRecord, codeGradingQuestion, codeRunMarkdown, codeRunRecord, cod
 import type { CodeRunReport, CodeTask } from "./codetask";
 import type { Engine } from "./engine";
 import { partActivity } from "./engine-activities";
+import { reservedQuestions } from "./coursepkg";
+import { prereqMap } from "./formats";
+import { type PlacementChoice, type PlacementItem, type PlacementObs, type PlacementOutcome, type PlacementSkill, type SelfRating, nextPlacementItem, placementStart } from "./placement-model";
 
 /**
  * Places a new learner with plain code: one multiple-choice or short question per subskill
@@ -56,12 +59,46 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
     const queue = fresh ? placementQuestions(questions, state) : [];
     if (!queue.length) return null;
     chat.fm.placement = "on";
-    chat.fm.queue = queue.map((q) => q.id);
     chat.fm.placed = [];
+    if (s.adaptivePlacement === true) {
+      // Adaptive placement (placement-model.ts): an optional self-rating, then each question is chosen
+      // where it is expected to tell most across the prerequisite map.
+      chat.fm.placement_mode = "adaptive";
+      chat.fm.placement_step = "rate";
+      chat.fm.placement_obs = "[]";
+      chat.fm.placement_asked = [];
+      chat.fm.self_ratings = "{}";
+      chat.fm.placement_estimate = "";
+      chat.fm.queue = [];
+      chat.fm.card = "";
+      return say(selfRatingPrompt(state), null);
+    }
+    chat.fm.queue = queue.map((q) => q.id);
     chat.fm.card = queue[0].id;
     return say(`**Placement** · ${queue.length} quick question${queue.length === 1 ? "" : "s"} to find your starting level, one per subskill. They are marked by the plugin, so this uses no tokens. Say **skip** for anything you have not met.\n\n---\n\n${formatQuizQuestion(queue[0], state)}`, queue[0]);
   }
 
+  const adaptive = fmStr(chat.fm, "placement_mode") === "adaptive";
+  if (adaptive && fmStr(chat.fm, "placement_step") === "rate") {
+    const last = chat.messages[chat.messages.length - 1];
+    const answer = text || (last?.role === "you" ? last.text : "");
+    if (!answer) return say(selfRatingPrompt(state), null);
+    if (text) chat.messages.push({ role: "you", text });
+    const ns = Object.keys(state.names).map(Number).sort((a, b) => a - b);
+    const ratings = parseSelfRatings(answer, ns);
+    if (!ratings) return say(`Reply with ${ns.length} number${ns.length === 1 ? "" : "s"} from 0 to 3, one per subskill in the order listed, for example **${ns.map((_, i) => [2, 1, 0, 3][i % 4]).join(" ")}**, or say **skip** to go straight to the questions.`, null);
+    chat.fm.self_ratings = JSON.stringify(ratings);
+    chat.fm.placement_step = "ask";
+    const lead = Object.keys(ratings).length ? "Thanks, I'll use that as a rough starting guess." : "No self-rating, then.";
+    const topic = await eng.store.loadTopic(dir);
+    const choice = adaptiveChoice(questions, state, topic, chat);
+    if (choice.next) {
+      chat.fm.card = choice.next.id;
+      await eng.store.saveState(dir, state);
+      return say(`${lead} The plugin marks these questions itself, so they use no tokens. Say **skip** for anything you have not met.\n\n---\n\n${formatQuizQuestion(choice.next, state)}`, choice.next);
+    }
+    return finishAdaptive(eng, dir, chat, state, choice, lead, say, null);
+  }
   const queue = fmList(chat.fm, "queue");
   const pending = questions.find((q) => q.id === fmStr(chat.fm, "card"));
   const last = chat.messages[chat.messages.length - 1];
@@ -108,6 +145,25 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
   chat.fm.pending_confidence = "";
   const verdict = result === "correct" ? "**Correct.**" : result === "incorrect" ? "**Not quite.**" : result === "skipped" ? "**Skipped.**" : "**Could not be checked automatically**, so this subskill is left unplaced for now.";
 
+  if (adaptive) {
+    chat.fm.placement_asked = [...new Set([...fmList(chat.fm, "placement_asked"), pending.id])];
+    if (result !== "ungraded") {
+      const obs = readJson<PlacementObs[]>(chat.fm, "placement_obs", []);
+      obs.push({ itemId: pending.id, skill: pending.subskill, outcome: result as PlacementOutcome, options: pending.type === "mcq" ? pending.options.length : 0, confidence: attempt.confidence });
+      chat.fm.placement_obs = JSON.stringify(obs);
+    }
+    const topic = await eng.store.loadTopic(dir);
+    const choice = adaptiveChoice(questions, state, topic, chat);
+    if (choice.next) {
+      chat.fm.card = choice.next.id;
+      await eng.store.saveState(dir, state);
+      const r = await say(`${verdict}\n\n---\n\n${formatQuizQuestion(choice.next, state)}`, choice.next);
+      r.attempt = attempt;
+      return r;
+    }
+    return finishAdaptive(eng, dir, chat, state, choice, verdict, say, attempt);
+  }
+
   const next = questions.find((q) => q.id === queue[queue.indexOf(pending.id) + 1]);
   if (next) {
     chat.fm.card = next.id;
@@ -137,6 +193,112 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
   const res = await say(`${verdict}\n\n**Placement done.** No tokens were used.\n\n| Subskill | Starting level |\n| --- | --- |\n${rows}\n\nThese are rough starting points from one question each, and they move as you answer more. Press **Continue** to begin with **${state.names[focus]}**.`, null);
   res.changes = [`starting levels set for ${changes.length} subskill${changes.length === 1 ? "" : "s"}`, `focus → ${state.names[focus]}`];
   res.attempt = attempt;
+  return res;
+}
+
+// ---------- adaptive placement ----------
+
+const RATING_WORDS = "**0** never met it, **1** heard of it, **2** can use it with help, **3** confident";
+
+/** The optional self-rating that opens adaptive placement. */
+function selfRatingPrompt(state: LearnerState): string {
+  const ns = Object.keys(state.names).map(Number).sort((a, b) => a - b);
+  const list = ns.map((n, i) => `${i + 1}. ${state.names[n]}`).join("\n");
+  return `**Placement** · a few quick questions to find your starting level, chosen where they tell most and stopped once the answers are clear enough.\n\nFirst, optionally, rate each subskill: ${RATING_WORDS}.\n\n${list}\n\nReply with one number per subskill in this order, for example **${ns.map((_, i) => [2, 1, 0, 3][i % 4]).join(" ")}**, or say **skip** to go straight to the questions. Say **skip pretest** at any point to stop.`;
+}
+
+/** Self-ratings by subskill from a reply such as "2 1 0" or "210"; {} for a skip; null when the reply cannot be read. */
+export function parseSelfRatings(reply: string, ns: number[]): Record<number, SelfRating> | null {
+  const t = reply.trim();
+  if (givesUp(t) || /^(no|none|skip( (it|this|rating|ratings|the rating))?|go|start)[.!]?$/i.test(t)) return {};
+  const parts = /^[0-3]+$/.test(t) && t.length === ns.length ? t.split("") : t.split(/[\s,;/|]+/).filter(Boolean);
+  if (parts.length !== ns.length || !parts.every((x) => /^[0-3]$/.test(x))) return null;
+  const out: Record<number, SelfRating> = {};
+  ns.forEach((n, i) => (out[n] = Number(parts[i]) as SelfRating));
+  return out;
+}
+
+function readJson<T>(fm: Chat["fm"], key: string, fallback: T): T {
+  const raw = fmStr(fm, key);
+  if (!raw) return fallback;
+  try {
+    return JSON.parse(raw) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+/**
+ * Bank questions placement may ask, by subskill: multiple choice or short answers marked by code, no
+ * part of a task, and the families kept for assessment left unseen where the subskill has another.
+ */
+export function placementItems(questions: Question[], state: LearnerState): Question[] {
+  const kept = reservedQuestions(questions);
+  const out: Question[] = [];
+  for (const n of Object.keys(state.names).map(Number)) {
+    const mine = questions.filter((q) => q.subskill === n && !q.part && (q.type === "mcq" || q.type === "short") && !q.code);
+    const open = mine.filter((q) => !kept.has(q.id));
+    out.push(...(open.length ? open : mine));
+  }
+  return out;
+}
+
+type AdaptiveChoice = PlacementChoice & { next: Question | null; skills: PlacementSkill[] };
+
+/** The next adaptive question for this chat, or none with the reason placement stops. */
+function adaptiveChoice(questions: Question[], state: LearnerState, topic: Parameters<typeof prereqMap>[0], chat: Chat): AdaptiveChoice {
+  const pre = prereqMap(topic);
+  const skills: PlacementSkill[] = Object.keys(state.names).map(Number).sort((a, b) => a - b).map((n) => ({ n, prereqs: (pre[n] ?? []).filter((p) => p in state.names) }));
+  const asked = new Set(fmList(chat.fm, "placement_asked"));
+  const pool = placementItems(questions, state).filter((q) => !asked.has(q.id));
+  const items: PlacementItem[] = pool.map((q) => ({ id: q.id, skill: q.subskill, options: q.type === "mcq" ? q.options.length : 0, family: q.family || undefined }));
+  const obs = readJson<PlacementObs[]>(chat.fm, "placement_obs", []);
+  const selfRatings = readJson<Record<number, SelfRating>>(chat.fm, "self_ratings", {});
+  // An ungraded answer is asked but not evidence, so it still counts towards the per-subskill limit and budget.
+  const ungraded = [...asked].filter((id) => !obs.some((o) => o.itemId === id)).length;
+  const choice = nextPlacementItem(skills, items, obs, { selfRatings, params: { budget: Math.max(1, 20 - ungraded) } });
+  const next = choice.item ? pool.find((q) => q.id === choice.item!.id) ?? null : null;
+  return { ...choice, next, skills };
+}
+
+/**
+ * Ends adaptive placement. Levels stay rough and conservative (at most 2, as with one question per
+ * subskill): probably known → 2; answered but unclear, or answered wrong → 1; probably not known and
+ * never answered right or wrong (skipped, or below a prerequisite that is missing) → 0. A subskill the
+ * answers say little about, and that was never asked, is left unplaced.
+ */
+async function finishAdaptive(eng: Engine, dir: string, chat: Chat, state: LearnerState, choice: AdaptiveChoice, lead: string, say: (reply: string, open: Question | null) => Promise<TurnResult>, attempt: Attempt | null): Promise<TurnResult> {
+  const now = new Date().toISOString();
+  const m = choice.posterior.marginals;
+  const obs = readJson<PlacementObs[]>(chat.fm, "placement_obs", []);
+  const answered = new Set(obs.filter((o) => o.outcome !== "skipped").map((o) => o.skill));
+  const touched = new Set(obs.map((o) => o.skill));
+  const ns = choice.skills.map((k) => k.n);
+  const changes: string[] = [];
+  // With no marked answer at all (every one skipped by code or left ungraded), nothing is placed.
+  for (const n of obs.length ? ns : []) {
+    const q = m[n];
+    if (q === undefined) continue;
+    const lvl = q >= 0.7 ? 2 : q <= 0.3 ? (answered.has(n) ? 1 : 0) : touched.has(n) ? 1 : null;
+    if (lvl === null) continue;
+    const how = touched.has(n) ? "answers on it and on related subskills" : "answers on related subskills, through the prerequisite map";
+    const line = setLevel(state, n, lvl, "placement", `starting estimate from adaptive placement: P(known) ${q.toFixed(2)}, from ${how}`, now);
+    if (line) changes.push(line);
+  }
+  const lowest = [...ns].sort((a, b) => (state.levels[a] ?? 0) - (state.levels[b] ?? 0) || a - b)[0];
+  const focus = placementStart(choice.skills, m) ?? lowest;
+  state.focus = focus;
+  await eng.store.saveState(dir, state);
+  chat.fm.placement_estimate = JSON.stringify(Object.fromEntries(ns.map((n) => [n, Math.round((m[n] ?? 0) * 1000) / 1000])));
+  chat.fm.placement_step = "done";
+  chat.fm.placement = "done";
+  chat.fm.card = "";
+  chat.fm.await_continue = "yes";
+  const asked = fmList(chat.fm, "placement_asked").length;
+  const rows = ns.map((n) => `| ${state.names[n].replace(/\|/g, "/")} | ${Math.round((m[n] ?? 0) * 100)}% | ${state.levels[n] ?? "not placed"} |`).join("\n");
+  const res = await say(`${lead}\n\n**Placement done** after ${asked} question${asked === 1 ? "" : "s"}: ${choice.reason}. No tokens were used.\n\n| Subskill | Chance you know it | Starting level |\n| --- | --- | --- |\n${rows}\n\nThese are rough starting points, partly inferred from how the subskills build on each other, and they move as you answer more. Press **Continue** to begin with **${state.names[focus]}**.`, null);
+  res.changes = [`starting levels set for ${changes.length} subskill${changes.length === 1 ? "" : "s"}`, `focus → ${state.names[focus]}`];
+  if (attempt) res.attempt = attempt;
   return res;
 }
 
