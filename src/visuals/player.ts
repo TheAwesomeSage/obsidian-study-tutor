@@ -5,6 +5,8 @@ import { el, button, slider, svgEl } from "./dom";
 import { ART } from "./art";
 import { isSystemsModule } from "./systems-modules";
 import { mountSystems, type AnswerSpec } from "./systems-view";
+import { isSimModule } from "../sims/template";
+import { mountSim } from "../sims/view";
 
 /** Stored JSON only. This module has no inference, vault, network or code evaluation interface. */
 export async function mountPlayer(host: HTMLElement, value: unknown, options: PlayerOptions & {loadPlot?:()=>Promise<typeof import("./plot")>}): Promise<PlayerHandle> {
@@ -44,7 +46,7 @@ export async function mountPlayer(host: HTMLElement, value: unknown, options: Pl
   const pause = () => { if (playing) emit({ version: 1, type: "pause", position }); playing = false; cancelAnimationFrame(frame); if (play) play.textContent = "Play"; };
   const settings = () => emit({ version: 1, type: "settings", settings: JSON.parse(JSON.stringify(lesson.settings)) });
   let render = () => {}, resetModule = () => {}, freeModule = () => {};
-  let duration = 0, pace = 1;
+  let duration = 0, pace = 1, stepSize = 1;
   let play: HTMLButtonElement | null = null, step: HTMLButtonElement | null = null;
   let lockAttempt = () => {};
   let completedResponse = (): JsonObject => ({});
@@ -129,6 +131,12 @@ export async function mountPlayer(host: HTMLElement, value: unknown, options: Pl
       log.replaceChildren();trace.slice(Math.max(0,count-5),count).forEach(e=>el(log,"li",`${e.type}: ${e.detail}`));
     };
     completedResponse=()=>({result:trace[trace.length-1].result as Json, events:trace.length});
+  } else if (isSimModule(lesson.moduleId)) {
+    const view = mountSim(stage, controls, lesson, { settings: () => { duration = view.steps; pace = view.pace; stepSize = view.stepSize; settings(); } });
+    duration = view.steps; pace = view.pace; stepSize = view.stepSize;
+    render = () => view.render(Math.min(duration, position));
+    resetModule = () => { view.reset(); duration = view.steps; pace = view.pace; stepSize = view.stepSize; };
+    lockAttempt = view.lock; completedResponse = view.response; answerSpec = view.answer;
   } else if (isSystemsModule(lesson.moduleId)) {
     const view = mountSystems(stage, controls, lesson, { step: () => step?.click(), settings: () => { duration = view.steps; settings(); } });
     duration = view.steps; pace = 1;
@@ -150,10 +158,10 @@ export async function mountPlayer(host: HTMLElement, value: unknown, options: Pl
       if (playing) {pause();return;}
       if (completed) {status.textContent="Reset to make a new attempt.";return;}
       lockAttempt();
-      if (reduced?.matches) { advance(lesson.moduleId==="projectile"?duration/20:1);emit({version:1,type:"step",position});return; }
+      if (reduced?.matches) { advance(lesson.moduleId==="projectile"?duration/20:stepSize);emit({version:1,type:"step",position});return; }
       playing=true;play!.textContent="Pause";lastTime=performance.now();emit({version:1,type:"play",position});frame=requestAnimationFrame(tick);
     }); play.disabled=true;
-    step=button(toolbar,"Step",()=>{ if (!predicted || completed) return;pause();lockAttempt();advance(lesson.moduleId==="projectile"?duration/20:1);emit({version:1,type:"step",position}); });step.disabled=true;
+    step=button(toolbar,"Step",()=>{ if (!predicted || completed) return;pause();lockAttempt();advance(lesson.moduleId==="projectile"?duration/20:stepSize);emit({version:1,type:"step",position}); });step.disabled=true;
     if(reduced?.matches) el(side,"p","Reduced motion: Play advances one step. No automatic animation.","stv-caption");
   }
   button(toolbar,"Reset",()=>{pause();position=0;completed=false;predicted=false;prediction.disabled=false;prediction.value="";commit.disabled=false;controls.disabled=true;if(play)play.disabled=true;if(step)step.disabled=true;resetModule();render();status.textContent="Save a fresh prediction to try again.";emit({version:1,type:"reset",position});});

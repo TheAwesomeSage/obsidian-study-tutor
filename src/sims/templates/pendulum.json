@@ -1,0 +1,21 @@
+{
+  "id": "sim-pendulum",
+  "version": "1.0.0",
+  "kit": "physics",
+  "title": "Pendulum",
+  "teaches": ["Simple pendulum period and the small-angle approximation", "Exchange of kinetic and potential energy", "Damped pendulum"],
+  "summary": "a point mass on a light rigid rod, any starting angle, optional damping, solved without the small-angle approximation; plots angle, angular velocity or energy",
+  "params": {
+    "length": { "type": "number", "unit": "m", "min": 0.1, "max": 20, "default": 1, "label": "Length", "control": true },
+    "gravity": { "type": "number", "unit": "m/s²", "min": 0.5, "max": 25, "default": 9.81, "label": "Gravity" },
+    "mass": { "type": "number", "unit": "kg", "min": 0.05, "max": 20, "default": 1, "label": "Mass" },
+    "angle0": { "type": "number", "unit": "°", "min": 1, "max": 170, "default": 20, "label": "Starting angle", "control": true },
+    "damping": { "type": "number", "unit": "1/s", "min": 0, "max": 2, "default": 0, "label": "Damping" },
+    "duration": { "type": "number", "unit": "s", "min": 2, "max": 60, "default": 10, "label": "Time shown" }
+  },
+  "observables": ["angle", "angular-velocity", "energy"],
+  "assessments": {
+    "period": { "ask": "Predict the period in seconds of a {length} m pendulum released from {angle0}° with g = {gravity} m/s².", "unit": "s", "tolerance": 0.03 }
+  },
+  "export": ["python"]
+}

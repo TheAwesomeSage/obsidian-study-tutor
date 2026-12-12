@@ -1,5 +1,7 @@
 import type { VisualLesson } from "./contracts";
 import { systemsQuestion } from "./systems-modules";
+import { defaultSettings, simTemplate } from "../sims/template";
+import { simQuestion } from "../sims/spec";
 /** Engineering fixtures, never presented as generated from the learner's vault. */
 const base = { schemaVersion: 1 as const, moduleVersion:"1.0.0", sourceRefs:[{path:"fixtures/engineering-example.md",contentHash:"b8f7297b274987869d9a923a1ec3f1cb10fbdfe8e67bafa3eb05c040f107c9b1",excerpt:"Synthetic engineering fixture. Not a learner note or a real-note benchmark."}], assetIds:[],hint:"Use the model's individual steps to justify the result." };
 export const FIXTURES:Record<string,VisualLesson>={
@@ -58,3 +60,17 @@ Object.assign(FIXTURES, {
     markers: [], highlights: ["e1"], start: "fd4", path: ["file", "inode"],
   }, "Two descriptors can share one open-file entry."),
 });
+
+// Simulation templates, each with its default scene. The question is the template's own.
+const sim = (key: string, moduleId: string, assessmentId: string, objective: string, hint: string): void => {
+  const lesson: VisualLesson = { ...base, moduleId, assessmentId, objective, hint, settings: defaultSettings(simTemplate(moduleId)!), predictionQuestion: "" };
+  FIXTURES[key] = { ...lesson, predictionQuestion: simQuestion(lesson) ?? "" };
+};
+sim("simOscillator", "sim-oscillator", "period", "Relate a spring's period to its mass and stiffness", "A stiffer spring pulls back harder for the same stretch.");
+sim("simPendulum", "sim-pendulum", "period", "See how a pendulum's period depends on its length", "Watch whether a heavier bob changes the timing.");
+sim("simCollisions", "sim-collisions", "v1-after", "Apply conservation of momentum to a head-on collision", "Total momentum before equals total momentum after.");
+sim("simOrbit", "sim-orbit", "period", "Connect orbital speed, radius and period", "Compare the launch speed with the speed for a circular orbit.");
+sim("simDrag", "sim-projectile-drag", "range-no-drag", "Compare projectile range with and without air drag", "Without drag the horizontal velocity never changes.");
+sim("simRecursion", "sim-recursion", "calls", "Trace recursive calls on the call stack", "Each call waits for the call it makes to return.");
+sim("simList", "sim-linked-list", "final-list", "Reverse a singly linked list by moving pointers", "Each step turns one next pointer around.");
+sim("simGraph", "sim-graph-search", "visit-order", "Trace breadth-first search with a queue", "A queue serves the oldest entry first.");

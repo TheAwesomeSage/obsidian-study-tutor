@@ -1,0 +1,19 @@
+{
+  "id": "sim-linked-list",
+  "version": "1.0.0",
+  "kit": "code",
+  "title": "Linked list",
+  "teaches": ["Singly linked list nodes and next pointers", "Inserting and deleting by moving pointers", "Reversing a list in place with prev, current and next"],
+  "summary": "a singly linked list of integers with head; steps through one operation pointer by pointer: insert at head, insert at an index, delete the first matching value, or reverse",
+  "params": {
+    "values": { "type": "intArray", "min": -99, "max": 99, "minItems": 1, "maxItems": 8, "default": [3, 7, 1, 9], "label": "Values from head" },
+    "operation": { "type": "enum", "values": ["insert-head", "insert-at", "delete-value", "reverse"], "default": "reverse", "label": "Operation" },
+    "value": { "type": "integer", "unit": "", "min": -99, "max": 99, "default": 5, "label": "Value to insert or delete" },
+    "index": { "type": "integer", "unit": "", "min": 0, "max": 8, "default": 2, "label": "Index (insert-at only)" }
+  },
+  "observables": ["pointers"],
+  "assessments": {
+    "final-list": { "ask": "Predict the list from head to tail after {operation} on [{values}].", "unit": "", "tolerance": 0 }
+  },
+  "export": ["python"]
+}

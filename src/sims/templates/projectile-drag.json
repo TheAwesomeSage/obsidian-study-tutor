@@ -1,0 +1,20 @@
+{
+  "id": "sim-projectile-drag",
+  "version": "1.0.0",
+  "kit": "physics",
+  "title": "Projectile with air resistance",
+  "teaches": ["Projectile motion with quadratic air drag", "How drag shortens the range and lowers the best launch angle", "Terminal velocity"],
+  "summary": "a ball launched from the ground with quadratic drag (acceleration -c|v|v), drawn beside the same launch without drag; plots height, speed or energy",
+  "params": {
+    "speed": { "type": "number", "unit": "m/s", "min": 1, "max": 60, "default": 20, "label": "Launch speed", "control": true },
+    "angle": { "type": "number", "unit": "°", "min": 5, "max": 85, "default": 45, "label": "Launch angle", "control": true },
+    "gravity": { "type": "number", "unit": "m/s²", "min": 0.5, "max": 25, "default": 9.81, "label": "Gravity" },
+    "drag": { "type": "number", "unit": "1/m", "min": 0, "max": 0.5, "default": 0.02, "label": "Drag coefficient c", "control": true }
+  },
+  "observables": ["height", "speed", "energy"],
+  "assessments": {
+    "range-no-drag": { "ask": "Predict the range in metres without drag for a launch at {speed} m/s and {angle}° with g = {gravity} m/s². Then compare it with the range the drag gives.", "unit": "m", "tolerance": 0.02 },
+    "terminal-speed": { "ask": "Predict the terminal speed in m/s for drag coefficient c = {drag} per metre and g = {gravity} m/s².", "unit": "m/s", "tolerance": 0.02 }
+  },
+  "export": ["python"]
+}

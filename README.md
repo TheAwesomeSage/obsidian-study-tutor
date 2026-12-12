@@ -88,6 +88,8 @@ Every concept from every topic on one map, drawn by the plugin with no tokens. T
 
 Interactive activities are used on demand. Opening a topic, a note or a concept in the graph never starts one.
 
+The simulations cover a spring and mass, a pendulum, collisions, orbits and a projectile with air drag, plus recursion, linked lists and graph search (BFS, DFS and Dijkstra), alongside the earlier projectile, function plotter, sorting and searching, and operating-system modules. Each simulation is a template that a model fills with numbers inside fixed limits; how they work is in [docs/SIMULATIONS.md](docs/SIMULATIONS.md).
+
 - **Ask for one** ("show me a simulation", "can I see a diagram?") in any study mode. A saved activity opens at once. A new one is configured from a short excerpt of your notes by a small model on this computer through [Ollama](https://ollama.com), and the reply says why it was chosen. Claude is never called for this. If no module can show the idea, you are told so, the compiled worked example is shown instead, and the request is noted in `_logs/capability-requests.md`.
 - **The guide may offer one** beside its reply in Adaptive, Practise and Master, but only for a repeated difficulty of a known kind on a concept the course marked as suited to it. It is configured only if you open it. The tutor's reply may suggest one too; that can only become an offer, for a module that exists.
 - Moving the controls, playing, stepping and resetting use no model at all. An answer inside an activity is marked by the module's own code and counts as helped work: it can show "can do with help" and never counts as unaided evidence. Opening an activity while a question is open makes your answer to that question helped.

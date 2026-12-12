@@ -1,0 +1,23 @@
+{
+  "id": "sim-oscillator",
+  "version": "1.0.0",
+  "kit": "physics",
+  "title": "Mass on a spring",
+  "teaches": ["Simple harmonic motion: period, amplitude, phase", "Damped oscillation and energy loss", "Driven oscillation and resonance"],
+  "summary": "a block on a horizontal spring with optional linear damping and a sinusoidal driving force; plots position, velocity or energy over time",
+  "params": {
+    "mass": { "type": "number", "unit": "kg", "min": 0.05, "max": 50, "default": 1, "label": "Mass" },
+    "k": { "type": "number", "unit": "N/m", "min": 0.1, "max": 500, "default": 20, "label": "Spring constant", "control": true },
+    "damping": { "type": "number", "unit": "kg/s", "min": 0, "max": 20, "default": 0.2, "label": "Damping", "control": true },
+    "driveAmp": { "type": "number", "unit": "N", "min": 0, "max": 50, "default": 0, "label": "Driving force amplitude" },
+    "driveFreq": { "type": "number", "unit": "rad/s", "min": 0, "max": 50, "default": 0, "label": "Driving frequency", "control": true },
+    "x0": { "type": "number", "unit": "m", "min": -1, "max": 1, "default": 0.3, "label": "Starting displacement" },
+    "duration": { "type": "number", "unit": "s", "min": 2, "max": 60, "default": 10, "label": "Time shown" }
+  },
+  "observables": ["position", "velocity", "energy"],
+  "assessments": {
+    "period": { "ask": "Predict the period of the undamped oscillation in seconds for mass {mass} kg and spring constant {k} N/m.", "unit": "s", "tolerance": 0.03 },
+    "natural-frequency": { "ask": "Predict the natural angular frequency in rad/s, where driving gives the largest amplitude for light damping, with mass {mass} kg and spring constant {k} N/m.", "unit": "rad/s", "tolerance": 0.03 }
+  },
+  "export": ["python"]
+}

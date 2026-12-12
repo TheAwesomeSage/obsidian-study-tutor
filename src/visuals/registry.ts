@@ -2,6 +2,8 @@ import type { AssessmentResponse, AssessmentResult, JsonObject, LessonValidation
 import { evaluate, numericVariant, plotSegments, projectile, rangeBounds, traceAlgorithm, type AlgorithmSettings, type PlotSettings, type ProjectileSettings } from "./models";
 import { ASSETS } from "./assets";
 import { contentHash } from "../formats";
+import { SIM_DESCRIPTORS, controlsOf, isSimModule, simTemplate } from "../sims/template";
+import { simMatches, simQuestion, validateSimSettings } from "../sims/spec";
 import { SYSTEMS_DESCRIPTORS, SYSTEMS_EDITABLE, isSystemsModule, systemsAnswer, systemsMatches, systemsQuestion, validateSystemsSettings } from "./systems-modules";
 
 const num = (minimum: number, maximum: number) => ({ type: "number", minimum, maximum });
@@ -21,6 +23,7 @@ const descriptors: ModuleDescriptor[] = [
   }) },
   { id: "phet-external", version: "1.0.0", supportedObjectives: ["Source-based prediction and reflection around an external PhET activity; no access to simulation state"], assessmentIds: ["external-reflection"], assetTags: [], settingsSchema: schema({ simulation: { enum: ["projectile-motion", "function-builder", "forces-and-motion-basics"] }, question: { type: "string", minLength: 10, maxLength: 1000 } }) },
   ...SYSTEMS_DESCRIPTORS,
+  ...SIM_DESCRIPTORS,
 ];
 export function listModuleDescriptors(): ModuleDescriptor[] { return JSON.parse(JSON.stringify(descriptors)); }
 export function listAssets() { return ASSETS.map(a => ({...a, tags:[...a.tags], description:a.tags.join(", ")})); }
@@ -28,12 +31,14 @@ export function catalogVersion(): string { return "visuals-v1.2.0/kenney-2026-11
 /** The question a module asks for a valid lesson, written by its code; null when the module has none of its own. */
 export function questionFor(value: unknown): string | null {
   const valid = validateLesson(value);
-  return valid.valid && isSystemsModule(valid.lesson.moduleId) ? systemsQuestion(valid.lesson) : null;
+  if (!valid.valid) return null;
+  if (isSimModule(valid.lesson.moduleId)) return simQuestion(valid.lesson);
+  return isSystemsModule(valid.lesson.moduleId) ? systemsQuestion(valid.lesson) : null;
 }
 for (const d of descriptors) {
   d.kinds ??= d.id === "phet-external" ? ["external"] : d.id === "projectile" ? ["game", "simulation"] : ["diagram", "simulation"];
   d.summary ??= d.supportedObjectives.join("; ");
-  if (isSystemsModule(d.id)) continue;
+  if (isSystemsModule(d.id) || isSimModule(d.id)) continue;
   d.questionTemplates = {
     "slope-at-point": "Predict the tangent slope at the initial point x = {pointX}. Then explain how it changes as you move the point.",
     "range-prediction": "Predict the horizontal landing distance at speed {speed} m/s, angle {angle} degrees and gravity {gravity} m/s². Assume no drag and equal heights.",
@@ -86,6 +91,8 @@ export function validateLesson(value: unknown): LessonValidation {
     const before = errors.length;
     // A blueprint has its own validator: structure, safe strings, references and a full run.
     if (isSystemsModule(descriptor.id)) errors.push(...validateSystemsSettings(descriptor.id, value.settings));
+    // A simulation template checks its schema, then sense, then a dry run of the kit.
+    else if (isSimModule(descriptor.id)) { if (descriptor.assessmentIds.includes(value.assessmentId as string)) errors.push(...validateSimSettings(descriptor.id, value.assessmentId as string, value.settings)); }
     else check(value.settings, descriptor.settingsSchema, "settings", errors);
     if (errors.length === before) {
       if (descriptor.id === "projectile") {
@@ -115,11 +122,15 @@ export function assessLesson(lesson: VisualLesson, response: AssessmentResponse)
   if (!object(response) || !("answer" in response)) return result("invalid", "Expected a structured assessment response");
   if (response.settings !== undefined) {
     if (!object(response.settings)) return result("invalid", "Expected model settings");
-    const editable = lesson.moduleId === "projectile" ? ["speed", "angle"] : lesson.moduleId === "function-plotter" ? ["pointX", "scale", "shiftY"] : SYSTEMS_EDITABLE[lesson.moduleId] ?? [];
+    const editable = lesson.moduleId === "projectile" ? ["speed", "angle"] : lesson.moduleId === "function-plotter" ? ["pointX", "scale", "shiftY"] : isSimModule(lesson.moduleId) ? controlsOf(simTemplate(lesson.moduleId)!) : SYSTEMS_EDITABLE[lesson.moduleId] ?? [];
     for (const key of Object.keys(response.settings)) if (!editable.includes(key) && JSON.stringify(response.settings[key]) !== JSON.stringify(lesson.settings[key])) return result("invalid", "Only the module's learner controls may change");
     const edited = validateLesson({...lesson, settings:{...lesson.settings,...response.settings}});
     if (!edited.valid) return result("invalid", edited.errors.map(e=>e.message).join("; "));
     lesson = edited.lesson;
+  }
+  if (isSimModule(lesson.moduleId)) {
+    const correct = simMatches(lesson, response.answer);
+    return result(correct ? "correct" : "incorrect", correct ? "Matches the model. Explain why, then try a fresh unaided problem." : "Does not match this model. Run it again, watch the graph and explain where your prediction parts from it.");
   }
   if (isSystemsModule(lesson.moduleId)) {
     const correct = systemsMatches(systemsAnswer(lesson), response.answer);

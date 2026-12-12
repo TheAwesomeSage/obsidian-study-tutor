@@ -1,0 +1,20 @@
+{
+  "id": "sim-recursion",
+  "version": "1.0.0",
+  "kit": "code",
+  "title": "Recursion",
+  "teaches": ["Recursive calls, base cases and the call stack", "Call trees and repeated work (naive Fibonacci)", "Counting calls as a measure of cost"],
+  "summary": "steps through a recursive function call by call, showing the stack of frames and the call tree with each return value: factorial, fibonacci, power or sum-to-n",
+  "params": {
+    "function": { "type": "enum", "values": ["factorial", "fibonacci", "power", "sum-to-n"], "default": "factorial", "label": "Function" },
+    "n": { "type": "integer", "unit": "", "min": 0, "max": 8, "default": 4, "label": "n" },
+    "base": { "type": "integer", "unit": "", "min": 1, "max": 5, "default": 2, "label": "Base (power only)" }
+  },
+  "observables": ["stack", "tree"],
+  "assessments": {
+    "result": { "ask": "Predict the value {function}({n}) returns (for power: {base} to the power {n}).", "unit": "", "tolerance": 0 },
+    "calls": { "ask": "Predict how many calls in total {function}({n}) makes, counting the first call.", "unit": "", "tolerance": 0 },
+    "max-depth": { "ask": "Predict the greatest number of frames on the stack at once while {function}({n}) runs.", "unit": "", "tolerance": 0 }
+  },
+  "export": ["python"]
+}
