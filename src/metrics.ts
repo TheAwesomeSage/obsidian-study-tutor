@@ -13,7 +13,7 @@ export const CALL_COUNT_CAVEAT = "Call counts are not savings. Fewer model calls
 
 /** What the code does not save, so a pilot has to log it separately. */
 export const NOT_RECORDED = [
-  "Token use and cost per study turn: shown in Details for the current sitting only, not saved.",
+  "Token use and cost per study turn: saved in _logs/usage only while Record usage is on, and only from the version that added it.",
   "Token use and cost of a compile: shown in the compile notice and returned to the caller, not saved in the course package.",
   "Time spent reading lessons or worked examples: only the time from a question being asked to its answer is saved (Attempt.seconds).",
   "Outcomes outside the plugin: unseen tasks, delayed tests and transfer tasks must be set and marked by the pilot itself.",

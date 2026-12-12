@@ -48,6 +48,7 @@ import { BRIDGE_FROM_LEVEL, type StructureTwin } from "./structures";
 import * as askFns from "./engine-ask";
 import * as assessFns from "./engine-assess";
 import { probeStatus as probeStatusOf, type ProbeStatus } from "./probe";
+import { TurnFacts, relativeTo, sessionOf, turnEvent } from "./usage-log";
 
 // The types, helpers and rules that used to sit in this file are still exported from it.
 export * from "./engine-common";
@@ -275,6 +276,47 @@ export class Engine {
    * Adaptive mode uses the same local paths as the explicit modes when the policy calls for them.
    */
   async study(dir: string, chatPath: string, message: string, opts: TurnOpts = {}): Promise<TurnResult> {
+    if (this.settings().recordUsage === false) return this.studyTurn(dir, chatPath, message, opts);
+    const t = new Date().toISOString();
+    const started = Date.now();
+    let chat: Chat | null = null;
+    try {
+      chat = await this.store.loadChat(chatPath);
+    } catch {
+      /* the turn reports its own error */
+    }
+    const facts = (after: Chat | null, extra: Partial<TurnFacts>): TurnFacts => {
+      const before = sessionOf(chat);
+      const mode = chat ? fmStr(chat.fm, "mode", "tutor") || "tutor" : "";
+      return {
+        t,
+        ms: Date.now() - started,
+        topic: relativeTo(this.store.root, dir),
+        chat: relativeTo(dir, chatPath),
+        mode,
+        local: true,
+        intent: readIntent(message, !!before.pendingQuestion),
+        before,
+        after: sessionOf(after),
+        placement: !!chat && (fmStr(chat.fm, "placement") === "on" || fmStr(after?.fm ?? {}, "placement") === "on"),
+        teachingActions: TEACHING,
+        confidence: opts.confidence ?? null,
+        ...extra,
+      };
+    };
+    try {
+      const r = await this.studyTurn(dir, chatPath, message, opts);
+      const after = await this.store.loadChat(r.rotatedTo ?? chatPath).catch(() => null);
+      const usage = r.rotationUsage ? addUsage(r.usage, r.rotationUsage) : r.usage;
+      void this.store.logUsage(turnEvent(facts(after, { local: !!r.local || usage.calls === 0, attempt: r.attempt ? { id: r.attempt.id, result: r.attempt.result, concept: r.attempt.concept, skill: r.attempt.skill } : null, changes: r.changes.length, usage, model: r.route?.model ?? "", route: r.route?.route ?? "" })));
+      return r;
+    } catch (e) {
+      void this.store.logUsage(turnEvent(facts(chat, { local: false, error: (e as Error)?.message || String(e) })));
+      throw e;
+    }
+  }
+
+  private async studyTurn(dir: string, chatPath: string, message: string, opts: TurnOpts = {}): Promise<TurnResult> {
     const s = this.settings();
     const chat = await this.store.loadChat(chatPath);
     if (fmStr(chat.fm, "probe") === "yes") return probeFns.probeTurn(this, dir, chatPath, message, opts);

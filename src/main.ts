@@ -43,6 +43,8 @@ export interface TutorSettings extends EngineSettings {
   codePlacement: boolean;
   /** Adaptive placement: questions chosen across the prerequisite map, an optional self-rating first. Off by default. */
   adaptivePlacement: boolean;
+  /** Save one line per study turn in Study Tutor/_logs/usage, for fitting the learner model to this learner. */
+  recordUsage: boolean;
   /** How the study policy weighs its components when choosing what to suggest. */
   weights: PolicyWeights;
   /** Minutes available for this sitting, chosen on the home screen. */
@@ -110,6 +112,7 @@ const DEFAULTS: TutorSettings = {
   mathCheck: true,
   codePlacement: true,
   adaptivePlacement: false,
+  recordUsage: true,
   smartRouting: true,
   hardEffort: "high",
   weights: { ...DEFAULT_WEIGHTS },
@@ -817,6 +820,17 @@ class TutorSettingTab extends PluginSettingTab {
       );
     num("New flashcards per day", "Built-in review only: unseen cards added to each day's review, per topic.", "newCardsPerDay", 0);
     this.schedulerSettings(containerEl);
+
+    new Setting(containerEl).setName("Usage data").setHeading();
+    new Setting(containerEl)
+      .setName("Record usage for model fitting")
+      .setDesc("Saves one line per study turn in Study Tutor/_logs/usage: what the tutor did (lesson, hint, question), which answer was marked, how long the turn took and the tokens it used. Never what you typed. It stays in this vault and is read only by the export script, to fit the learner model to your own forgetting and learning. Your answers are kept in each topic's evidence.md either way.")
+      .addToggle((t) =>
+        t.setValue(s.recordUsage !== false).onChange(async (v) => {
+          s.recordUsage = v;
+          await this.plugin.save();
+        }),
+      );
 
     new Setting(containerEl).setName("Study policy").setHeading();
     new Setting(containerEl).setDesc("These weights decide which concept Adaptive mode and the home screen suggest next. They only rank suggestions. A level changes through marked answers and nothing else, whatever the weights are. 0 switches a component off.").addButton((b) =>

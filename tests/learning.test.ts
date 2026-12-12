@@ -1720,7 +1720,7 @@ test("the measurement summary reads saved records without a model, and says call
   assert.equal(s.shadow.n, 2);
   const report = M.metricsReport(s);
   assert.ok(report.includes(M.CALL_COUNT_CAVEAT));
-  assert.match(report, /Token use and cost per study turn: shown in Details for the current sitting only, not saved\./);
+  assert.match(report, /Token use and cost per study turn: saved in _logs\/usage only while Record usage is on/);
 });
 
 test("model-led turns are told which ideas are not yet asked, and whether to build on the last answer", async () => {

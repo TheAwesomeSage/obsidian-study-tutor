@@ -18,6 +18,7 @@ import { passageWindow, type SourceRevision } from "./compile-sources";
 import { Misconception, parseMisconception, reconcile } from "./misconceptions";
 import { ExpansionRecord, parseExpansion } from "./expansion";
 import { SchedulerChoice, SchedulerRecord, syncScheduler } from "./scheduler";
+import { USAGE_HEAD, UsageEvent, parseUsage, usageMonth } from "./usage-log";
 
 /** One learner interaction with an activity. Kept apart from evidence.md; only an assessed answer also becomes an attempt there. */
 export interface ActivityEvent {
@@ -66,6 +67,8 @@ export interface FS {
   write(path: string, data: string): Promise<void>;
   exists(path: string): Promise<boolean>;
   mkdir(path: string): Promise<void>;
+  /** Obsidian's adapter: add to the end of a file. Absent: the store reads and rewrites the file. */
+  append?(path: string, data: string): Promise<void>;
   list(path: string): Promise<{ files: string[]; folders: string[] }>;
   /** Obsidian's adapter: move to the system trash (false when unavailable), or to the vault's .trash. */
   trashSystem?(path: string): Promise<boolean>;
@@ -929,6 +932,41 @@ export class Store {
     } catch {
       /* logging must never break a turn */
     }
+  }
+
+  // ----- the usage log: one line per study turn, by month, never trimmed (usage-log.ts) -----
+
+  get usageDir(): string {
+    return `${this.root}/_logs/usage`;
+  }
+
+  private usageWrites: Promise<void> = Promise.resolve();
+
+  /** Appends one usage event to its month file. Writes are queued so two turns never interleave. Never throws. */
+  logUsage(ev: UsageEvent): Promise<void> {
+    const run = async () => {
+      const p = `${this.usageDir}/${usageMonth(ev.t)}.md`;
+      const line = `${JSON.stringify(ev)}\n`;
+      if (!(await this.fs.exists(p))) await this.writeFile(p, `${USAGE_HEAD}${FENCE}jsonl\n${line}`);
+      else if (this.fs.append) await this.fs.append(p, line);
+      else {
+        const old = await this.fs.read(p);
+        await this.fs.write(p, `${old}${old.endsWith("\n") ? "" : "\n"}${line}`);
+      }
+    };
+    this.usageWrites = this.usageWrites.then(run, run).catch(() => {
+      /* logging must never break a turn */
+    });
+    return this.usageWrites;
+  }
+
+  /** Every usage event in the vault, oldest month first. */
+  async loadUsage(): Promise<UsageEvent[]> {
+    if (!(await this.fs.exists(this.usageDir))) return [];
+    const files = (await this.fs.list(this.usageDir)).files.filter((f) => /\/\d{4}-\d{2}\.md$/.test(f)).sort();
+    const out: UsageEvent[] = [];
+    for (const f of files) out.push(...parseUsage(await this.fs.read(f)));
+    return out;
   }
 
   async loadDecisions(): Promise<PolicyCase[]> {
