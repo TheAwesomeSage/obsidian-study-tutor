@@ -289,3 +289,140 @@ test("the next step follows learn, practise, master", () => {
   s.levels = { 1: 4, 2: 4 };
   assert.equal(F.nextStep(s, day).action, "done");
 });
+
+const CHAIN = `# Counting
+subject: none
+
+## Overview
+Each idea builds on the one before.
+
+## Subskills
+
+### 1. Counting
+prerequisites: none
+- Count objects.
+
+### 2. Adding
+prerequisites: 1
+- Add two numbers.
+
+### 3. Multiplying
+prerequisites: 2
+- Repeated adding.
+
+### 4. Powers
+prerequisites: 3
+- Repeated multiplying.
+
+=====QUESTIONS=====
+
+### Q1
+subskill: 1
+type: short
+question: How many letters are in "cat"?
+answer: 3
+
+### Q2
+subskill: 2
+type: short
+question: What is 4 + 5?
+answer: 9
+
+### Q3
+subskill: 3
+type: short
+question: What is 6 times 7?
+answer: 42
+
+### Q4
+subskill: 4
+type: short
+question: What is 2 to the power 5?
+answer: 32
+
+### Q5
+subskill: 3
+type: short
+question: What is 3 times 8?
+answer: 24
+`;
+
+async function chainSetup(adaptive: boolean) {
+  const fs = new MemFS();
+  const store = new Store(fs, "Tutor", () => "2026-11-12");
+  const settings = { claudePath: "", chatModel: "sonnet", compileModel: "sonnet", utilityModel: "haiku", effort: "low", targetLevel: 4, maxChatWords: 600, maxTopicWords: 2000, singlePassWords: 6000, smartRouting: false, hardEffort: "high", codePlacement: true, adaptivePlacement: adaptive };
+  const engine = new Engine(store, () => settings, () => "2026-11-12");
+  const out = F.parseCompileOutput(CHAIN);
+  const dir = await store.saveCompiled({ title: "Counting", fm: { subject: "none" }, topicBody: out.topicBody, questionsBody: out.questionsBody, target: 4 });
+  const calls: any[] = [];
+  (engine as any).call = async (o: any) => {
+    calls.push(o);
+    return { text: "ok", usage: { input: 1, cacheRead: 0, cacheWrite: 0, output: 1, costUsd: 0, calls: 1 } };
+  };
+  return { store, engine, dir, calls };
+}
+
+test("adaptive placement: optional self-rating, questions chosen across the prerequisite map, rough levels and a start on the fringe", async () => {
+  const { store, engine, dir, calls } = await chainSetup(true);
+  const chat = await store.newChat(dir, "Counting", "tutor", new Date(2026, 10, 12, 9, 0));
+  let r = await engine.placementTurn(dir, chat, "");
+  assert.match(r!.reply, /optionally, rate each subskill[\s\S]*1\. Counting[\s\S]*4\. Powers/);
+  r = await engine.placementTurn(dir, chat, "two please");
+  assert.match(r!.reply, /Reply with 4 numbers from 0 to 3/);
+  r = await engine.placementTurn(dir, chat, "skip");
+  assert.match(r!.reply, /^No self-rating, then\./);
+  // A learner who can count and add, but cannot multiply or take powers.
+  const knows: Record<string, string> = { Q1: "3", Q2: "9", Q3: "40", Q4: "10", Q5: "20" };
+  const asked: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const fm = (await store.loadChat(chat)).fm;
+    if (fm.placement !== "on") break;
+    const id = String(fm.card);
+    asked.push(id);
+    r = await engine.placementTurn(dir, chat, knows[id]);
+  }
+  assert.ok(["Q2", "Q3", "Q5"].includes(asked[0]), `the first question is in the middle of the chain, not ${asked[0]}`);
+  assert.equal(new Set(asked).size, asked.length, "no question is asked twice");
+  assert.ok(asked.length <= 5);
+  assert.match(r!.reply, /\*\*Placement done\*\* after \d+ questions?:[\s\S]*\| Subskill \| Chance you know it \| Starting level \|/);
+  assert.equal(calls.length, 0, "placement never calls a model");
+  const state = await store.loadState(dir, 4);
+  assert.equal(state.levels[2], 2);
+  assert.ok((state.levels[3] ?? 0) <= 1 && (state.levels[4] ?? 0) <= 1);
+  assert.ok(Object.values(state.levels).every((l) => l === null || l <= 2), "starting levels stay rough");
+  assert.equal(state.focus, 3, "starts where the known part of the map ends");
+  assert.equal(state.attempts.filter((a) => a.activity === "placement").length, asked.length);
+  const fm = (await store.loadChat(chat)).fm;
+  assert.equal(fm.placement, "done");
+  assert.equal(JSON.parse(String(fm.placement_obs)).length, asked.length);
+  const est = JSON.parse(String(fm.placement_estimate));
+  assert.ok(est[2] > est[4], "the estimate is saved with the chat");
+  assert.equal(await engine.placementTurn(dir, chat, "ok"), null, "after placement the normal tutor turn runs");
+});
+
+test("adaptive placement: a self-rating is read as one digit per subskill, and skip pretest still stops it", async () => {
+  const { parseSelfRatings } = await import("../src/engine-bank");
+  assert.deepEqual(parseSelfRatings("3 2 0 1", [1, 2, 3, 4]), { 1: 3, 2: 2, 3: 0, 4: 1 });
+  assert.deepEqual(parseSelfRatings("3201", [1, 2, 3, 4]), { 1: 3, 2: 2, 3: 0, 4: 1 });
+  assert.deepEqual(parseSelfRatings("3, 2, 0, 1", [1, 2, 3, 4]), { 1: 3, 2: 2, 3: 0, 4: 1 });
+  assert.deepEqual(parseSelfRatings("skip", [1, 2]), {});
+  assert.equal(parseSelfRatings("3 2 4 1", [1, 2, 3, 4]), null);
+  assert.equal(parseSelfRatings("3 2", [1, 2, 3, 4]), null);
+
+  const { store, engine, dir } = await chainSetup(true);
+  const chat = await store.newChat(dir, "Counting", "tutor", new Date(2026, 10, 12, 9, 0));
+  await engine.placementTurn(dir, chat, "");
+  let r = await engine.placementTurn(dir, chat, "3 3 1 0");
+  assert.match(r!.reply, /^Thanks, I'll use that as a rough starting guess\./);
+  assert.deepEqual(JSON.parse(String((await store.loadChat(chat)).fm.self_ratings)), { 1: 3, 2: 3, 3: 1, 4: 0 });
+  r = await engine.placementTurn(dir, chat, "Skip pretest");
+  assert.match(r!.reply, /Pretest stopped/);
+  const state = await store.loadState(dir, 4);
+  assert.ok(Object.values(state.levels).every((l) => l === null), "a self-rating alone sets no level");
+
+  // Off (the default): the one-question-per-subskill placement is unchanged.
+  const off = await chainSetup(false);
+  const c2 = await off.store.newChat(off.dir, "Counting", "tutor", new Date(2026, 10, 12, 9, 0));
+  r = await off.engine.placementTurn(off.dir, c2, "");
+  assert.match(r!.reply, /\*\*Placement\*\* · 4 quick questions/);
+});

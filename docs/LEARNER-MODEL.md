@@ -153,13 +153,7 @@ The BKT section now also prints the memory model's Brier score over the same una
 
 ## Next steps (not done)
 
-1. **Wire adaptive placement in** behind a setting, using the existing placement chat (`src/engine-bank.ts` `placementTurn`):
-   - feed it `prereqMap`;
-   - ask the optional self-rating once;
-   - keep "skip pretest";
-   - record answers as now;
-   - set the start from `placementStart`;
-   - pass the marginals to the memory model as its prior.
+1. ~~**Wire adaptive placement in**~~ Done, behind the *Adaptive placement* setting (off by default), in `placementTurn` (`src/engine-bank.ts`). Levels: P(known) ≥ 0.7 → 2; answered but unclear or wrong → 1; P ≤ 0.3 and never answered → 0; unclear and never asked → unplaced. The chat frontmatter keeps `placement_obs`, `self_ratings` and `placement_estimate` (JSON). Still to do: **pass the marginals to the memory model as its prior.**
 2. **Fit the memory model per learner**, once there are about 200 unaided answers: decay on/off and its rate, slip and guess, by a temporal split. Keep the defaults until then.
 3. **Map multiple-choice distractors to misconceptions** at compile time. A wrong answer would then say *which* misconception, which is more information per placement question.
 4. **Only then** consider letting the memory model inform review timing for concepts, with the sealed probes as the honest check.

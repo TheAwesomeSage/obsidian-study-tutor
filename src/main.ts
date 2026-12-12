@@ -41,6 +41,8 @@ export interface TutorSettings extends EngineSettings {
   mathCheck: boolean;
   /** A new learner is placed with bank questions marked by code, not model turns. */
   codePlacement: boolean;
+  /** Adaptive placement: questions chosen across the prerequisite map, an optional self-rating first. Off by default. */
+  adaptivePlacement: boolean;
   /** How the study policy weighs its components when choosing what to suggest. */
   weights: PolicyWeights;
   /** Minutes available for this sitting, chosen on the home screen. */
@@ -107,6 +109,7 @@ const DEFAULTS: TutorSettings = {
   desiredRetention: DEFAULT_RETENTION,
   mathCheck: true,
   codePlacement: true,
+  adaptivePlacement: false,
   smartRouting: true,
   hardEffort: "high",
   weights: { ...DEFAULT_WEIGHTS },
@@ -969,7 +972,7 @@ class TutorSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl).setName("Token saving").setHeading();
-    const toggle = (name: string, desc: string, key: "bankQuiz" | "codePlacement" | "smartRouting") =>
+    const toggle = (name: string, desc: string, key: "bankQuiz" | "codePlacement" | "adaptivePlacement" | "smartRouting") =>
       new Setting(containerEl).setName(name).setDesc(desc).addToggle((t) =>
         t.setValue(s[key]).onChange(async (v) => {
           s[key] = v;
@@ -977,6 +980,7 @@ class TutorSettingTab extends PluginSettingTab {
         }),
       );
     toggle("Placement without the model", "When you start Adaptive or Master mode on a new topic, the plugin asks one question per subskill from the question bank and marks them itself to set your starting levels. Off: the tutor runs its own diagnostic, one model turn per question.", "codePlacement");
+    toggle("Adaptive placement (experimental)", "Needs placement without the model. Instead of one question per subskill in order, the plugin uses the course's prerequisite map: it first offers an optional quick self-rating, then asks the question expected to tell it most, and stops when every subskill is settled. Usually fewer questions. Starting levels stay rough (at most 2) and move as you answer more.", "adaptivePlacement");
     toggle("Question bank first", "Practise mode, and unaided practice in Adaptive mode, ask bank questions and marks multiple-choice and exact answers itself, using no tokens. The model is called only for answers that need judgement, or once the bank runs out.", "bankQuiz");
     toggle("Smart model routing", "The plugin reads each message and picks the model: the utility model for short look-up questions to the expert, the chat model for everything else, and the chat model with extra thinking for proofs, derivations, code and answers containing maths. Anything doubtful goes to the stronger option.", "smartRouting");
     new Setting(containerEl)
