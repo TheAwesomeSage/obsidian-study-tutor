@@ -1,5 +1,5 @@
 // Backend adapter over the authoritative v1 visual contract.
-import type { PresentationKind, JsonObject, SourceRef, PresentationRequest, VisualLesson, ValidationError, GenerationResult, ModuleDescriptor } from "./visuals/contracts";
+import type { PresentationKind, JsonObject, VisualLesson, ValidationError, ModuleDescriptor } from "./visuals/contracts";
 export type { PresentationKind, JsonObject, SourceRef, PresentationRequest, VisualLesson, ValidationError, GenerationResult, ModuleDescriptor } from "./visuals/contracts";
 export type { Json as JsonValue } from "./visuals/contracts";
 export const PRESENTATION_KINDS: PresentationKind[] = ["text", "worked-example", "diagram", "simulation", "game", "external"];

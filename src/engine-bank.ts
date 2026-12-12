@@ -601,7 +601,6 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
       // and counts neither way.
       const mark = normaliseMark({ proposed: skipped ? "skipped" : outcomeOfGrade(grade), reasoning, rubric });
       const result: Outcome = mark.result;
-      const conflict = result === "ungraded";
       note = withNote(note, mark);
       const scheduled = gradeOfOutcome(result, grade);
       const id = `${chatPath}:${chat.messages.length}:${pending.id}`;

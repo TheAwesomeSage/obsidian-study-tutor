@@ -135,7 +135,7 @@ export interface BrierComparison {
   confidence: number | null;
 }
 
-const brier = (xs: { p: number; y: boolean }[]): number | null => (xs.length ? xs.reduce((s, x) => s + (x.p - (x.y ? 1 : 0)) ** 2, 0) / xs.length : null);
+export const brier = (xs: { p: number; y: boolean }[]): number | null => (xs.length ? xs.reduce((s, x) => s + (x.p - (x.y ? 1 : 0)) ** 2, 0) / xs.length : null);
 
 /** BKT's predictions against the existing estimate's, over the same answers. Learner confidence is compared where it was given. */
 export function brierComparison(traces: BktTrace[]): BrierComparison {

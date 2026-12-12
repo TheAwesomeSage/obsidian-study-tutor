@@ -22,7 +22,7 @@ import { existsSync, promises as fsp, readFileSync } from "fs";
 import { createHash } from "crypto";
 import * as visualRegistry from "./visuals/registry";
 import { adaptRegistry } from "./visualcontract";
-import { EXAMPLES, installExample } from "./examples";
+import { installExample } from "./examples";
 import type {GraphLayoutStyle, Positions} from "./graphlayout";
 import { DEFAULT_RETENTION, RETENTION_RANGE, ScheduleOwner, SchedulerChoice, SchedulerId, clampRetention, scheduleOwner, schedulerFor, schedulerLabel, schedulerRef } from "./scheduler";
 

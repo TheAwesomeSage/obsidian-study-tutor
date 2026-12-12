@@ -43,7 +43,6 @@ export interface Tool<I, O> {
   run(input: I, ctx: ToolContext): Promise<{ output: O; assumptions?: string[]; kind?: ToolKind }>;
 }
 
-export class ToolError extends Error {}
 
 export class ToolRegistry {
   private tools = new Map<string, Tool<unknown, unknown>>();

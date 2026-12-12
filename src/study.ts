@@ -836,23 +836,27 @@ export class StudyScreen implements Screen {
     } catch (e) {
       this.error = (e as Error).message || String(e);
       this.stopped = this.error === "Stopped.";
-      if (v.chatPath === chatPath) {
-        try {
-          v.chat = await v.plugin.store.loadChat(chatPath);
-          const saved = v.chat.messages[v.chat.messages.length - 1];
-          if (text && !(saved?.role === "you" && saved.text === text) && this.el && !this.input.value) {
-            this.input.value = text;
-            this.keepDraft();
-          }
-        } catch {
-          /* keep what is on screen */
-        }
-      }
+      if (v.chatPath === chatPath) await this.restoreUnsent(chatPath, text);
     } finally {
       this.busy = false;
       this.kill = null;
       this.sync();
       if (this.el && !this.error) this.input.focus();
+    }
+  }
+
+  /** After a failed turn: reloads the chat and, if the message never reached the file, gives it back to the learner instead of losing it. */
+  private async restoreUnsent(chatPath: string, text: string): Promise<void> {
+    const v = this.view;
+    try {
+      v.chat = await v.plugin.store.loadChat(chatPath);
+      const saved = v.chat.messages[v.chat.messages.length - 1];
+      if (text && !(saved?.role === "you" && saved.text === text) && this.el && !this.input.value) {
+        this.input.value = text;
+        this.keepDraft();
+      }
+    } catch {
+      /* keep what is on screen */
     }
   }
 
@@ -912,19 +916,7 @@ export class StudyScreen implements Screen {
       this.error = (e as Error).message || String(e);
       this.stopped = this.error === "Stopped.";
       // The confidence you set is kept, so a retry sends the same answer with the same confidence.
-      if (chatPath && v.dir === dir) {
-        try {
-          v.chat = await v.plugin.store.loadChat(chatPath);
-          const saved = v.chat.messages[v.chat.messages.length - 1];
-          // If the message never reached the file, give it back to the learner instead of losing it.
-          if (text && !(saved?.role === "you" && saved.text === text) && this.el && !this.input.value) {
-            this.input.value = text;
-            this.keepDraft();
-          }
-        } catch {
-          /* keep what is on screen */
-        }
-      }
+      if (chatPath && v.dir === dir) await this.restoreUnsent(chatPath, text);
     } finally {
       this.busy = false;
       this.kill = null;

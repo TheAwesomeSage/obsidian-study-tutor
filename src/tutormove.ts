@@ -29,7 +29,6 @@ import type { Intent } from "./session";
 import { Misconception, countable } from "./misconceptions";
 
 export type Move = "check" | "hint" | "worked-solution" | "continue" | "probe" | "address-misconception" | "ask-justification" | "fresh-application" | "repair-prerequisite" | "model-strategy" | "reteach";
-export const FOLLOW_UPS: Move[] = ["probe", "address-misconception", "ask-justification", "fresh-application", "repair-prerequisite", "model-strategy", "reteach"];
 
 export type ReasonCode =
   | "LEARNER_ASKED_HELP"

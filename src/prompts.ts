@@ -14,7 +14,7 @@ import subjectsMd from "../skills/subjects.md";
 import policyMd from "../skills/policy.md";
 import askMd from "../skills/ask.md";
 import assessMd from "../skills/assess.md";
-import { Chat, LearnerState, Mode, SourceMode, Topic, chatForPrompt, stateForPrompt, words } from "./formats";
+import { Chat, LearnerState, Mode, Topic, chatForPrompt, stateForPrompt, words } from "./formats";
 
 export function splitSubjects(md: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -89,10 +89,6 @@ export function buildTurnInput(p: { state: LearnerState; today: string; chat: Ch
   const last = p.chat.messages[p.chat.messages.length - 1];
   out.push(last && last.role === "you" ? "Reply to the learner's last message." : last ? "The learner pressed Continue. Carry on with the next step." : "The learner has just opened this chat. Begin.");
   return out.join("\n");
-}
-
-export function buildCompileInput(p: { title: string; mode: SourceMode; goal: string; subjects: string[]; material: string; research?: boolean }): string {
-  return [`TITLE: ${p.title}`, `SOURCE MODE: ${p.mode}`, `GOAL: ${p.goal.trim() || "(none given)"}`, `SUBJECT CARDS: ${p.subjects.join(", ") || "none"}`, `RESEARCH: ${p.research ? "on" : "off"}`, "", "MATERIAL:", p.material.trim() || "(none)"].join("\n");
 }
 
 /** A partial refresh: the current card for context, the subskills to rewrite, and only the changed notes. */

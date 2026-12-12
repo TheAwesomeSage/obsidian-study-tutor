@@ -319,7 +319,6 @@ export class GraphScreen implements Screen {
 
   private renderBar(): void {
     const bar = this.bar;
-    const v = this.view;
     const hadFocus = bar.contains(document.activeElement) && (document.activeElement as HTMLElement).classList.contains("st-search");
     bar.empty();
     const find = bar.createDiv({ cls: "st-graph-find" });

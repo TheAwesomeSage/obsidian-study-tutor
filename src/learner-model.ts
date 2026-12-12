@@ -22,6 +22,7 @@
 
 import { Attempt, skillEvidence } from "./evidence";
 import { baseQuestionId } from "./families";
+import { brier } from "./bkt";
 
 export interface MemoryParams {
   /** Prior P(known) for a concept with no prerequisites, before anything is observed. */
@@ -238,7 +239,6 @@ export function memoryNow(replay: MemoryReplay, at: string): Record<number, { pK
   return out;
 }
 
-const brier = (xs: { p: number; y: boolean }[]): number | null => (xs.length ? xs.reduce((s, x) => s + (x.p - (x.y ? 1 : 0)) ** 2, 0) / xs.length : null);
 
 /** Brier score of the memory model's predictions over its own observations. */
 export const memoryBrier = (r: MemoryReplay): number | null => brier(r.steps.map((s) => ({ p: s.pCorrect, y: s.correct })));

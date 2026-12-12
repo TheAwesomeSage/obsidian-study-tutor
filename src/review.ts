@@ -34,7 +34,6 @@ export class ReviewScreen implements Screen {
   private mixed: { minutes: number; seconds: number } | null = null;
   private requeued = new Set<string>();
   private reviewed = 0;
-  private forDir: string | null = null;
   private shownAt = 0;
 
   constructor(private view: TutorView) {}
@@ -58,7 +57,6 @@ export class ReviewScreen implements Screen {
     this.mixed = null;
     this.requeued.clear();
     this.reviewed = 0;
-    this.forDir = v.dir;
     if (!v.dir) return;
     await v.loadState();
     const dir = v.dir;
