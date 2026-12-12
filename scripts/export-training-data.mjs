@@ -9,12 +9,10 @@
 //   node scripts/export-training-data.mjs "<vault>/Study Tutor"                    JSON on stdout
 //   node scripts/export-training-data.mjs "<vault>/Study Tutor" --out data.json    JSON to a file
 //   node scripts/export-training-data.mjs "<vault>/Study Tutor" --csv obs.csv      also the answers as CSV
-import esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { importTs } from "./import-ts.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const flag = (name) => {
   const i = args.indexOf(name);
@@ -26,16 +24,7 @@ if (!root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
   process.exit(2);
 }
 
-const built = await esbuild.build({
-  stdin: { contents: 'export * from "./src/training-export.ts"; export { Store } from "./src/store.ts";', resolveDir: path.join(here, ".."), loader: "ts" },
-  bundle: true,
-  write: false,
-  format: "esm",
-  platform: "node",
-  logLevel: "silent",
-  loader: { ".md": "text" },
-});
-const m = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString("base64")}`);
+const m = await importTs('export * from "./src/training-export.ts"; export { Store } from "./src/store.ts";');
 
 // The store speaks vault paths ("Study Tutor/Topics/x"); this maps them onto the folder given.
 const abs = path.resolve(root);

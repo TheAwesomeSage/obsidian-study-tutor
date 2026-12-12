@@ -5,12 +5,10 @@
 //
 //   node scripts/metrics-summary.mjs "<vault>/Study Tutor"          markdown on stdout
 //   node scripts/metrics-summary.mjs "<vault>/Study Tutor" --json   the summary as JSON
-import esbuild from "esbuild";
 import fs from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { importTs } from "./import-ts.mjs";
 
-const here = path.dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
 const root = args.find((a) => !a.startsWith("--"));
 if (!root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
@@ -18,8 +16,7 @@ if (!root || !fs.existsSync(root) || !fs.statSync(root).isDirectory()) {
   process.exit(2);
 }
 
-const built = await esbuild.build({ entryPoints: [path.join(here, "..", "src", "metrics.ts")], bundle: true, write: false, format: "esm", platform: "node", logLevel: "silent" });
-const m = await import(`data:text/javascript;base64,${Buffer.from(built.outputFiles[0].text).toString("base64")}`);
+const m = await importTs('export * from "./src/metrics.ts";');
 
 /** Every file under `dir` with this name, skipping dot folders (.obsidian, .trash). */
 function find(dir, name, out = []) {

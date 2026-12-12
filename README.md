@@ -185,6 +185,8 @@ Every push and pull request runs `npm run build`, `npm test` and the browser tes
 
 `npm run build` first runs `scripts/vendor-pyodide.mjs`, which assembles `vendor/pyodide/` from the pinned `pyodide` npm package and the SymPy and mpmath wheels for that version (downloaded once, each checked against the SHA-256 in Pyodide's lock file); the build copies it into the release folder. `npm test` runs the SymPy checker's Python against a labelled set of checks on that bundled runtime, or on a local Python with SymPy (set `SYMPY_PYTHON` to choose one) when the bundle has not been built; with neither, that one test is skipped. To run the same set through the real in-browser worker, serve `tests/out/` over HTTP after `npm run preview` and open `sympy.html`; the page title ends as "SYMPY PASSED".
 
+Design notes live in `docs/`: [course compilation](docs/STAGED-COMPILATION.md), [code walkthroughs](docs/CODE-WALKTHROUGHS.md), [the learner model](docs/LEARNER-MODEL.md), [usage data](docs/USAGE-DATA.md) and [what has been verified](docs/VERIFICATION.md).
+
 ## Limits
 
 - Used inside Obsidian on Windows only; never tried on macOS or Linux. The logic is covered by unit tests, a jsdom run of the view with a stubbed `obsidian` module, and live CLI tests.

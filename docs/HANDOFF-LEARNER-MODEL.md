@@ -2,10 +2,6 @@
 
 Date 2026-12-12. Commit `28ed0a6` on top of `4718ca9` ("Make built-in FSRS the default review scheduler"), now in `main`. Adaptive placement is wired into the placement chat behind an off-by-default setting (see `docs/LEARNER-MODEL.md`, next steps).
 
-Older handoffs are history only:
-- `docs/HANDOFF-BACKEND.md` (14 Nov): its "pending integration" items are done. The registry is wired in `src/main.ts`, activities mount from `src/study.ts`, and all five recommendations landed in `src/visuals/registry.ts`.
-- `docs/visual-contract-handoff.md`: describes the original visual contract only.
-
 The up-to-date record is `CHANGELOG.md`, `docs/FEATURE-EVALUATION.md`, `docs/VERIFICATION.md` and `docs/LEARNER-MODEL.md`.
 
 ## What was built (all shadow or offline: nothing chooses a step, sets a level or changes the UI)
