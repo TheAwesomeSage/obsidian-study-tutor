@@ -4,7 +4,7 @@
 
 import { zeroUsage, type Usage } from "./claude";
 import { Attempt, Grading, Outcome, TASK_TYPES, TaskType, recordAttempt } from "./evidence";
-import { Chat, Grade, LearnerState, Mode, Question, objectiveStamp, answerText, chatWords, codeMark, differentNumbers, fmList, fmNum, fmStr, formatQuizQuestion, givesUp, looksLikeQuestion, mcqLetter, nextPart, parseMcqReply, placementQuestions, sameSequence, sameShortAnswer, schedule, setLevel } from "./formats";
+import { Chat, Grade, LearnerState, tallyBank, Mode, Question, objectiveStamp, answerText, chatWords, codeMark, differentNumbers, fmList, fmNum, fmStr, formatQuizQuestion, givesUp, looksLikeQuestion, mcqLetter, nextPart, parseMcqReply, placementQuestions, sameSequence, sameShortAnswer, schedule, setLevel } from "./formats";
 import { Decision } from "./policy";
 import { readPresentationRequest } from "./presentation";
 import { sessionFor } from "./session";
@@ -13,7 +13,7 @@ import { ReasoningAssessment, finalExpression, withCheck } from "./reasoning";
 import { gradeOfOutcome, normaliseMark, outcomeOfGrade, withNote } from "./grading";
 import { secondsPerItem, tutorSchedules } from "./scheduler";
 import { IdeaStatus, coverageOf, ideaLabel, ideaOfQuestion, nextMove } from "./coverage";
-import { BankPurpose, TurnResult, TurnOpts, MAX_ANSWER_SECONDS, applyAttempt, pickQuizQuestion } from "./engine-common";
+import { BankPurpose, TurnResult, TurnOpts, MAX_ANSWER_SECONDS, answerFrom, applyAttempt, hearAnswer, pickQuizQuestion } from "./engine-common";
 import { type BankTask, dueMistake, fadedFor, followUp, freshVariant, markTask, metBefore, mistakeUpdates, pairedFor, taskHelp, taskOf } from "./bankvariants";
 import { baseQuestionId } from "./families";
 import { CodeRunRecord, codeGradingQuestion, codeRunMarkdown, codeRunRecord, codeSource, looksLikeCode, markCodeRun, notRun, sentAsCode, solutionMarkdown } from "./codequestions";
@@ -80,8 +80,7 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
 
   const adaptive = fmStr(chat.fm, "placement_mode") === "adaptive";
   if (adaptive && fmStr(chat.fm, "placement_step") === "rate") {
-    const last = chat.messages[chat.messages.length - 1];
-    const answer = text || (last?.role === "you" ? last.text : "");
+    const answer = answerFrom(chat, text);
     if (!answer) return say(selfRatingPrompt(state), null);
     if (text) chat.messages.push({ role: "you", text });
     const ns = Object.keys(state.names).map(Number).sort((a, b) => a - b);
@@ -101,8 +100,7 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
   }
   const queue = fmList(chat.fm, "queue");
   const pending = questions.find((q) => q.id === fmStr(chat.fm, "card"));
-  const last = chat.messages[chat.messages.length - 1];
-  const answer = text || (last?.role === "you" ? last.text : "");
+  const answer = answerFrom(chat, text);
   if (!pending) {
     // The pending question is gone (the chat was used in another mode, or the bank was
     // recompiled). Give up on placement instead of asking for an answer to nothing.
@@ -113,9 +111,7 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
   }
   if (!answer) return say(formatQuizQuestion(pending, state), pending);
   if (text) {
-    chat.messages.push({ role: "you", text });
-    chat.fm.pending_confidence = typeof opts.confidence === "number" ? opts.confidence : "";
-    chat.fm.answered_at = now;
+    hearAnswer(chat, text, opts, now);
     await eng.store.saveChat(chatPath, chat);
   }
 
@@ -135,11 +131,7 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
   const placed = [...fmList(chat.fm, "placed").filter((p) => !p.startsWith(`${pending.subskill}:`)), `${pending.subskill}:${level}`];
   chat.fm.placed = placed;
   if (!repeat && result !== "ungraded") {
-    if (pending.subskill in state.names) {
-      const b = state.bank[pending.subskill] ?? (state.bank[pending.subskill] = { right: 0, total: 0 });
-      b.total += 1;
-      if (result === "correct") b.right += 1;
-    }
+    tallyBank(state, pending.subskill, result === "correct");
     if (tutorSchedules(s)) state.cards[pending.id] = schedule(state.cards[pending.id], result === "correct" ? "good" : "again", eng.today(), state.scheduler);
   }
   chat.fm.pending_confidence = "";
@@ -232,7 +224,7 @@ function readJson<T>(fm: Chat["fm"], key: string, fallback: T): T {
  * Bank questions placement may ask, by subskill: multiple choice or short answers marked by code, no
  * part of a task, and the families kept for assessment left unseen where the subskill has another.
  */
-export function placementItems(questions: Question[], state: LearnerState): Question[] {
+function placementItems(questions: Question[], state: LearnerState): Question[] {
   const kept = reservedQuestions(questions);
   const out: Question[] = [];
   for (const n of Object.keys(state.names).map(Number)) {
@@ -388,7 +380,7 @@ async function runCode(eng: Engine, task: CodeTask, source: string, opts: TurnOp
 export const SYMPY_ESTABLISHES = "SymPy verified the final expression only: not the derivation, or what it means physically.";
 
 /** What marking a bank answer gave: a re-prompt when the reply cannot be marked, or the mark with what produced it. */
-export type BankMark =
+type BankMark =
   | { kind: "reply"; reply: string }
   | { kind: "marked"; skipped: boolean; grade: Grade; note: string; grading: Grading; assumptions: string; reasoning: ReasoningAssessment | null; rubric: string | undefined; codeRun: CodeRunRecord | null; mistake: string; usage: Usage; tools: ToolResult[] };
 
@@ -574,9 +566,7 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
   if (pending) {
     let answer = "";
     if (text) {
-      chat.messages.push({ role: "you", text });
-      chat.fm.pending_confidence = typeof opts.confidence === "number" ? opts.confidence : "";
-      chat.fm.answered_at = now;
+      hearAnswer(chat, text, opts, now);
       chat.fm.await_continue = "";
       await eng.store.saveChat(chatPath, chat);
       answer = text;
@@ -623,11 +613,7 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
       state.attempts = recordAttempt(state.attempts, attempt);
       // A part of a task has no card of its own: it is never asked as a flashcard.
       if (!repeat && scheduled && pending.part) {
-        if (pending.subskill in state.names) {
-          const b = state.bank[pending.subskill] ?? (state.bank[pending.subskill] = { right: 0, total: 0 });
-          b.total += 1;
-          if (result === "correct") b.right += 1;
-        }
+        tallyBank(state, pending.subskill, result === "correct");
         for (const line of applyAttempt(state, attempt)) changes.push(line);
       } else if (!repeat && scheduled) {
         // New numbers for a question are the same card: its schedule is the question's. Helped work
@@ -638,11 +624,7 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
           if (!taskHelp(task)) state.cards[card] = schedule(state.cards[card], scheduled, today, state.scheduler);
           for (const u of mistakeUpdates(task, attempt, state)) state.cards[u.id] = schedule(state.cards[u.id], u.grade, today, state.scheduler);
         }
-        if (pending.subskill in state.names) {
-          const b = state.bank[pending.subskill] ?? (state.bank[pending.subskill] = { right: 0, total: 0 });
-          b.total += 1;
-          if (result === "correct") b.right += 1;
-        }
+        tallyBank(state, pending.subskill, result === "correct");
         for (const line of applyAttempt(state, attempt)) changes.push(line);
       }
       // The chat's own score is saved with the verdict message, so it moves with that write.

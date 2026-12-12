@@ -216,7 +216,7 @@ export function recordAttempt(attempts: Attempt[], attempt: Attempt): Attempt[] 
   return next;
 }
 
-export interface SkillEvidence {
+interface SkillEvidence {
   /** Attempts with an outcome, whatever their provenance. Disputed ones are left out everywhere. */
   graded: number;
   /** Distinct questions answered fully correctly, with or without help. Self-ratings do not count. */
@@ -288,7 +288,7 @@ export interface SkillEvidence {
  * answered correctly without help. A failure starts the ladder again. These are product
  * hypotheses to be tuned against later unaided answers, not established intervals.
  */
-export const CHECK_INTERVALS = [1, 3, 7, 14, 30, 60];
+const CHECK_INTERVALS = [1, 3, 7, 14, 30, 60];
 
 const addDaysIso = addDays;
 

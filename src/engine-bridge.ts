@@ -8,12 +8,12 @@ import { recordAttempt, type Outcome } from "./evidence";
 import { Question, fmStr, givesUp } from "./formats";
 import { normaliseMark, outcomeOfGrade, withNote } from "./grading";
 import { BRIDGE_FROM_LEVEL, bridgeMarking, bridgeQuestion, structureOf, type StructureTwin } from "./structures";
-import { applyAttempt, type TurnOpts, type TurnResult } from "./engine-common";
+import { answerFrom, applyAttempt, hearAnswer, localSay, type TurnOpts, type TurnResult } from "./engine-common";
 import { grade } from "./engine-marks";
 import type { Decision } from "./policy";
 import type { Engine } from "./engine";
 
-export const BRIDGE_NO_HELP = "This bridge question is answered before any teaching, so there is no help with it. Answer as best you can, or say **skip** to go straight to the lesson.";
+const BRIDGE_NO_HELP = "This bridge question is answered before any teaching, so there is no help with it. Answer as best you can, or say **skip** to go straight to the lesson.";
 const HELP_WORDS = /\b(hints?|clue|help|explain)\b/i;
 
 interface OpenBridge {
@@ -67,20 +67,12 @@ export async function bridgeTurn(eng: Engine, dir: string, chatPath: string, mes
     await eng.store.saveChat(chatPath, chat);
     return null;
   }
-  const say = async (reply: string, extra: Partial<TurnResult> = {}): Promise<TurnResult> => {
-    chat.messages.push({ role: "tutor", text: reply });
-    await eng.store.saveChat(chatPath, chat);
-    return { reply, changes: [], state, usage: zeroUsage(), local: true, ...extra };
-  };
+  const say = localSay(eng.store, chatPath, chat, state);
   const text = message.trim();
-  const last = chat.messages[chat.messages.length - 1];
-  const answer = text || (last?.role === "you" ? last.text : "");
+  const answer = answerFrom(chat, text);
   const q = bridgeAsQuestion(sk.n, sk.name, sk.section, twin);
   if (!answer) return say(q.question);
-  if (text) {
-    chat.messages.push({ role: "you", text });
-    chat.fm.pending_confidence = typeof opts.confidence === "number" ? opts.confidence : "";
-  }
+  if (text) hearAnswer(chat, text, opts);
   if (!givesUp(answer) && (/\?$/.test(answer) || (answer.length < 60 && HELP_WORDS.test(answer)))) return say(BRIDGE_NO_HELP);
   // A failed assessor call must leave the same answer and stated confidence for Retry.
   await eng.store.saveChat(chatPath, chat);

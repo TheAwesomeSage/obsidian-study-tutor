@@ -34,7 +34,7 @@ export interface Instance {
 }
 
 type BinOp = "+" | "-" | "*" | "/" | "^";
-export type Expr =
+type Expr =
   | { op: "num"; v: number }
   | { op: "var"; name: string }
   | { op: "neg"; a: Expr }
@@ -653,7 +653,7 @@ export function parseVariantId(id: string): { base: string; seed: number } | nul
 export type TaskKind = "question" | "variant" | "fix" | "fade" | "pair";
 
 /** A task id read back: the question it comes from, the seed (null for the question as written), the kind and its index. */
-export interface TaskRef {
+interface TaskRef {
   base: string;
   seed: number | null;
   kind: TaskKind;

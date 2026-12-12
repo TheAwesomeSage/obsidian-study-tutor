@@ -10,7 +10,7 @@ import { readObjectiveLine, type ObjectiveExam } from "./objective-meta";
 import type { StagedCourse } from "./compiler";
 import type { ObjectiveVersion } from "./objective-version";
 
-export const PACKAGE_VERSION = 1;
+const PACKAGE_VERSION = 1;
 
 export interface PackageObjective {
   id: string;
@@ -94,7 +94,7 @@ export function withStagedCoverage(pkg: CoursePackage, staged: StagedCourse): Co
 }
 
 /** A question's family: the compiler's, or one made from its subskill and task. */
-export const familyId = (q: Question): string => q.family || `s${q.subskill}-${q.task ?? q.type}`;
+const familyId = (q: Question): string => q.family || `s${q.subskill}-${q.task ?? q.type}`;
 
 /**
  * Groups a bank into question families and marks the ones kept for assessment: the transfer
@@ -185,7 +185,7 @@ export function coverageLine(pkg: CoursePackage): string {
   return parts.join("; ") + (c.complete ? "." : ". The package is not complete.");
 }
 
-export interface SourceChange {
+interface SourceChange {
   /** Notes whose text changed, or that are gone. */
   changed: string[];
   removed: string[];

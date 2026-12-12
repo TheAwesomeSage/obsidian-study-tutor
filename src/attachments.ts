@@ -2,8 +2,8 @@ import { App, Modal } from "obsidian";
 import type { Material } from "./engine";
 import { splitFrontmatter } from "./formats";
 
-export const ATTACHMENT_MAX_BYTES = 128 * 1024;
-export const TEXT_ATTACHMENT = /\.(md|txt|py|c|cc|cpp|cxx|h|hpp|js|jsx|ts|tsx|json|csv|html|css|java|rs|go|sh|sql|yaml|yml)$/i;
+const ATTACHMENT_MAX_BYTES = 128 * 1024;
+const TEXT_ATTACHMENT = /\.(md|txt|py|c|cc|cpp|cxx|h|hpp|js|jsx|ts|tsx|json|csv|html|css|java|rs|go|sh|sql|yaml|yml)$/i;
 /** Preserve indentation, newlines and code fences; refuse binary or oversized input rather than silently cutting it. */
 export function attachmentMaterial(name: string, source: string): Material {
   if (!TEXT_ATTACHMENT.test(name)) throw new Error("Choose a note, text file or source-code file.");

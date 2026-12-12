@@ -100,7 +100,7 @@ const GENERIC = new Set("rule rules theorem theorems law laws method methods def
 const STOP = new Set("the a an and or of to in is it that this what was were you your for on with as at be do did how why when can could me my we i are not have has had about from does into than then them they there their which would should will just so if but also use used using get".split(" "));
 
 /** Query terms: lower-case words of three or more letters, without stop words. */
-export function terms(text: string): Set<string> {
+function terms(text: string): Set<string> {
   return new Set((text.toLowerCase().match(/[a-z0-9]{3,}/g) ?? []).filter((w) => !STOP.has(w)));
 }
 
@@ -122,7 +122,7 @@ export interface RetrievalConcept {
   topic?: string;
 }
 
-export interface RetrievalInput {
+interface RetrievalInput {
   selector?: PassageSelector | null;
   query: string;
   focus: RetrievalConcept;
@@ -161,7 +161,7 @@ export interface Retrieval {
 }
 
 /** Below this many words of matching focus passages, the focus is reported as thin on evidence. */
-export const MIN_FOCUS_WORDS = 40;
+const MIN_FOCUS_WORDS = 40;
 const TYPE_ORDER: Relation[] = ["requires", "derived_from", "supports", "applies_to", "contrasts_with", "synoptic"];
 
 /**
@@ -169,7 +169,7 @@ const TYPE_ORDER: Relation[] = ["requires", "derived_from", "supports", "applies
  * that is not rejected, whose name the question uses beyond the focus's own name. Confirmed
  * links come before inferred ones, and links into other topics before links inside this one.
  */
-export function relevantEdge(query: string, focus: RetrievalConcept, neighbours: RetrievalInput["neighbours"]): RetrievalInput["neighbours"][number] | null {
+function relevantEdge(query: string, focus: RetrievalConcept, neighbours: RetrievalInput["neighbours"]): RetrievalInput["neighbours"][number] | null {
   const q = terms(query);
   const own = terms(focus.name);
   const ranked = neighbours
@@ -310,7 +310,7 @@ export async function retrieve(store: SourceStore | null, p: RetrievalInput): Pr
 }
 
 /** How one excerpt is cited: the note and heading as an Obsidian link, or the page and section as a web link. */
-export function citation(x: Pick<RetrievedPassage, "sourceId" | "title" | "heading" | "url" | "tier">): string {
+function citation(x: Pick<RetrievedPassage, "sourceId" | "title" | "heading" | "url" | "tier">): string {
   if (x.tier === "card") return `[topic card: ${x.heading}]`;
   if (x.url) return `[${x.title || x.url}${x.heading ? ` § ${x.heading}` : ""}](${x.url})`;
   const last = x.heading.split(" > ").pop() ?? "";
@@ -333,7 +333,7 @@ export function gapNote(r: Retrieval): string {
 // ---------- asking for an original or surrounding passage ----------
 
 /** At most this many passages per request, and one request per turn. */
-export const MAX_PASSAGE_IDS = 2;
+const MAX_PASSAGE_IDS = 2;
 export const PASSAGE_RULE = `Each quoted excerpt ends with {ref: id}. If you need its original wording in full or the text around it before you can answer, reply with only <passage>{"ids":["the ref id"],"around":1}</passage>. At most ${MAX_PASSAGE_IDS} ids and one request per turn; around is 0 to 2 neighbouring passages on each side.`;
 
 /** Takes a <passage> request out of a reply. */

@@ -188,8 +188,8 @@ export interface ExamSignal {
 export const EXAM_FACTOR_MAX = 1.5;
 export const EXAM_FACTOR_MIN = 0.75;
 /** Within this many days of the exam, nearness raises the priority, by up to EXAM_URGENCY on the day. */
-export const EXAM_WINDOW = 60;
-export const EXAM_URGENCY = 0.25;
+const EXAM_WINDOW = 60;
+const EXAM_URGENCY = 0.25;
 
 /**
  * How a prerequisite check in another topic came out in this chat, by the prerequisite's id.
@@ -264,7 +264,7 @@ export interface Decision {
 }
 
 /** Level a prerequisite must hold before what builds on it is taught. */
-export const UNLOCK = 2;
+const UNLOCK = 2;
 
 const round = (x: number): number => Math.round(x * 1000) / 1000;
 const clamp = (x: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, x));
@@ -283,7 +283,7 @@ function meanWeight(skills: SkillInput[]): number | null {
  * EXAM_WINDOW days adds up to EXAM_URGENCY. The product is held between EXAM_FACTOR_MIN and
  * EXAM_FACTOR_MAX, and the priority stays within its usual 0.1 to 5. Null without metadata.
  */
-export function examEffect(s: SkillInput, mean: number | null): { factor: number; priority: number; note: string; about: string } | null {
+function examEffect(s: SkillInput, mean: number | null): { factor: number; priority: number; note: string; about: string } | null {
   const e = s.exam;
   if (!e) return null;
   const why: string[] = [];
@@ -597,7 +597,7 @@ export interface PolicyCase {
 }
 
 /** BKT re-scored over a decision log (replay with `shadow`). */
-export interface ShadowReplay {
+interface ShadowReplay {
   params: BktParams;
   /** Per logged case: BKT on the logged focus, traced from the attempts made before the case. */
   cases: { t: string; topic: string; focus: number | null; pKnown: number | null; pCorrect: number | null; observations: number }[];

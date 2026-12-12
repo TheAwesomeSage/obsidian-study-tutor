@@ -1,6 +1,6 @@
 /** Five stated probabilities, starting at 50% for each new answer. */
 export const DEFAULT_CONFIDENCE = 0.5;
-export const CONFIDENCE_LEVELS: [string, number][] = [
+const CONFIDENCE_LEVELS: [string, number][] = [
   ["None", 0], ["Low", 0.25], ["Medium", 0.5], ["High", 0.75], ["Very high", 1],
 ];
 

@@ -12,9 +12,9 @@ import type { TurnOpts } from "./engine-common";
 import type { Engine } from "./engine";
 import {chatAttachment} from './chat-attachment';
 
-export type AskKind = "narrow" | "broad";
+type AskKind = "narrow" | "broad";
 
-export interface AskResult {
+interface AskResult {
   reply: string;
   usage: Usage;
   /** From the reply's header; empty when the header was missing or could not be read. */
@@ -28,7 +28,7 @@ export interface AskResult {
 export const isAskChat = (chat: Chat | null | undefined): boolean => !!chat && fmStr(chat.fm, "mode") === "ask";
 
 /** A chat's title from the learner's first message: its first line, cut at a word near 80 characters. */
-export function askTitle(message: string): string {
+function askTitle(message: string): string {
   const line = message.trim().split(/\r?\n/)[0].replace(/\s+/g, " ").trim();
   if (line.length <= 80) return line || "Question";
   const cut = line.slice(0, 80);
@@ -36,7 +36,7 @@ export function askTitle(message: string): string {
 }
 
 /** The fewest words of conversation a free chat sends, whatever `maxChatWords` says: a question and its answers need room. */
-export const ASK_MIN_CONTEXT_WORDS = 1500;
+const ASK_MIN_CONTEXT_WORDS = 1500;
 
 const oneLine = (x: unknown, max: number): string => (typeof x === "string" ? neutraliseRemote(x.replace(/\s+/g, " ").trim()).slice(0, max) : "");
 
@@ -46,7 +46,7 @@ const oneLine = (x: unknown, max: number): string => (typeof x === "string" ? ne
  * the tag and the JSON-looking part after it on that line, never the reply. `header` is null unless
  * it held valid JSON with a known kind.
  */
-export function readAskHeader(raw: string): { text: string; header: { kind: AskKind; goal: string; firstStep: string } | null } {
+function readAskHeader(raw: string): { text: string; header: { kind: AskKind; goal: string; firstStep: string } | null } {
   const body = /^\s*`{0,3}\s*<ask>([\s\S]*?)<\/ask>/.exec(raw)?.[1] ?? null;
   let text = raw.replace(/`{0,3}[ \t]*<ask>[\s\S]*?<\/ask>[ \t]*`{0,3}/g, "\n");
   text = text.replace(/^\s*<ask>[ \t]*(\{(?:[ \t]*"[^"\n]*"[ \t]*[:,]?)*[ \t]*\}?)?/, "");
@@ -65,7 +65,7 @@ export function readAskHeader(raw: string): { text: string; header: { kind: AskK
  * of the latest messages as fit in `maxWords`, counted from the end, with a marker where earlier
  * ones were left out. The latest message is always sent. The file keeps the whole transcript.
  */
-export function askContext(chat: Chat, maxWords: number): string {
+function askContext(chat: Chat, maxWords: number): string {
   const msgs = chat.messages;
   if (!msgs.length) return "";
   const kept: number[] = [];

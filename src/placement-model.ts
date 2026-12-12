@@ -224,7 +224,7 @@ export function placementPosterior(skills: PlacementSkill[], obs: PlacementObs[]
 const h2 = (q: number): number => (q <= 0 || q >= 1 ? 0 : -(q * Math.log2(q) + (1 - q) * Math.log2(1 - q)));
 
 /** Total uncertainty, in bits, summed over subskills. */
-export const totalEntropy = (marginals: Record<number, number>): number => Object.values(marginals).reduce((s, q) => s + h2(q), 0);
+const totalEntropy = (marginals: Record<number, number>): number => Object.values(marginals).reduce((s, q) => s + h2(q), 0);
 
 /**
  * How often each pair of subskills is known together across the samples: entry i*n+j counts the

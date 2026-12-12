@@ -11,6 +11,16 @@ import type { CodeLanguage, CodeRunReport, CodeTask } from "./codetask";
 import { CODE_RUN_TIMEOUT_MS, isCodeLanguage, validateCodeTask } from "./coderun";
 import type { Engine } from "./engine";
 
+/** A subskill of a topic and the course graph's concept id for it ("" when the graph has none). Throws when the subskill is gone. */
+async function subskillConcept(eng: Engine, dir: string, skill: number) {
+  const topic = await eng.store.loadTopic(dir);
+  const sk = topic.subskills.find((k) => k.n === skill);
+  if (!sk) throw new Error("No such subskill.");
+  const course = await eng.store.loadCourse();
+  const id = [...course.concepts.values()].find((c) => c.topic === dir && c.n === sk.n)?.id ?? "";
+  return { topic, sk, course, id };
+}
+
 export function registerTools(eng: Engine): void {
   const claims = (raw: unknown): { claims: Claim[] } | string => {
     const o = need.object(raw);
@@ -95,11 +105,7 @@ export function registerTools(eng: Engine): void {
       const focus: RetrievalConcept = { id: "", name: "", sources: input.notes };
       let neighbours: Parameters<typeof retrieve>[1]["neighbours"] = [];
       if (input.dir && input.skill !== null) {
-        const topic = await eng.store.loadTopic(input.dir);
-        const sk = topic.subskills.find((k) => k.n === input.skill);
-        if (!sk) throw new Error("No such subskill.");
-        const course = await eng.store.loadCourse();
-        const id = [...course.concepts.values()].find((c) => c.topic === input.dir && c.n === sk.n)?.id ?? "";
+        const { sk, course, id } = await subskillConcept(eng, input.dir, input.skill);
         const mine = id ? course.concepts.get(id) : undefined;
         Object.assign(focus, { id, name: sk.name, sources: [...new Set([...sk.sources, ...(mine?.sources ?? []), ...input.notes])], section: sk.section, topic: input.dir });
         neighbours = course.edges
@@ -143,11 +149,7 @@ export function registerTools(eng: Engine): void {
       return dir && skill !== null ? { dir, skill } : "dir and skill are required";
     },
     run: async (input) => {
-      const topic = await eng.store.loadTopic(input.dir);
-      const sk = topic.subskills.find((k) => k.n === input.skill);
-      if (!sk) throw new Error("No such subskill.");
-      const course = await eng.store.loadCourse();
-      const id = [...course.concepts.values()].find((c) => c.topic === input.dir && c.n === sk.n)?.id ?? "";
+      const { topic, sk, id } = await subskillConcept(eng, input.dir, input.skill);
       // The compiler's lesson when it has one; otherwise what an older course has, with the gaps marked.
       const compiled = eng.material && id ? await eng.material.lessonFor(input.dir, id).catch(() => null) : null;
       const m = compiled ?? fallbackMaterial({ conceptId: id, subskill: sk, pkg: await eng.store.loadPackage(input.dir).catch(() => null), objectives: topic.objectives ?? [] });

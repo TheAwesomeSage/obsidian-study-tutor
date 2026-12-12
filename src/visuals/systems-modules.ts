@@ -8,7 +8,7 @@ import { DIAGRAM_SCHEMA, SIMULATION_SCHEMAS, diagramAnswer, validateDiagramBluep
 import { entryOf, ringContents, runDescriptors, runProcesses, runRace, runRing } from "./systems";
 
 /** Which simulation model each simulation module runs. */
-export const SIMULATION_MODULES: Record<string, SimulationModel> = {
+const SIMULATION_MODULES: Record<string, SimulationModel> = {
   "process-states": "process-states",
   "race-condition": "race",
   "circular-buffer": "ring-buffer",

@@ -52,7 +52,7 @@ const tokens = (s: string): string[] => s.split(/\s+/).filter(Boolean);
 const NUMBER = /^[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?$/;
 
 /** Two numbers within 1e-6, relative for numbers larger than 1 (the usual judge rule). */
-export function closeEnough(a: number, b: number): boolean {
+function closeEnough(a: number, b: number): boolean {
   if (a === b) return true;
   if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
   return Math.abs(a - b) <= 1e-6 * Math.max(1, Math.abs(a), Math.abs(b));
@@ -84,16 +84,6 @@ const parseJson = (s: string): { ok: true; value: unknown } | { ok: false } => {
     return { ok: false };
   }
 };
-
-/** JSON text with object keys sorted, so key order never matters. */
-export function canonicalJson(value: unknown): string {
-  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
-  if (value && typeof value === "object") {
-    const o = value as Record<string, unknown>;
-    return `{${Object.keys(o).sort().map((k) => `${JSON.stringify(k)}:${canonicalJson(o[k])}`).join(",")}}`;
-  }
-  return JSON.stringify(value) ?? "null";
-}
 
 function sameValue(a: unknown, b: unknown, float: boolean): boolean {
   if (typeof a === "number" && typeof b === "number") return float ? closeEnough(a, b) : a === b;
@@ -144,7 +134,7 @@ export function judgeOutput(t: CodeTestCase, index: number, actual: string, ms: 
 }
 
 /** A test's name and visibility as a result shows them. */
-export function testHead(t: CodeTestCase, index: number): { name: string; hidden: boolean } {
+function testHead(t: CodeTestCase, index: number): { name: string; hidden: boolean } {
   return { name: clip(t.name.trim(), 120) || `test ${index + 1}`, hidden: t.hidden === true };
 }
 
@@ -258,7 +248,7 @@ export interface CodeBackend {
   dispose?(): void;
 }
 
-export interface CodeRunnerSettings {
+interface CodeRunnerSettings {
   /** Python in the bundled Pyodide. Sandboxed WebAssembly, so on by default. */
   python: boolean;
   /** C and C++ with a local compiler. No sandbox, so off by default. */

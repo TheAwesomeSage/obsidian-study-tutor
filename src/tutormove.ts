@@ -99,14 +99,14 @@ export interface MoveDecision {
 }
 
 /** A weak earlier idea the concept builds on, if the course has one: the weakest, first in order on a tie. */
-export interface WeakPrerequisite {
+interface WeakPrerequisite {
   n: number;
   name: string;
   level: number;
 }
 
 /** What can be read about why a wrong answer went wrong, besides a misconception. */
-export interface WrongContext {
+interface WrongContext {
   /** Every attempt on record; the run of wrong answers on the concept is read from it. */
   attempts?: Attempt[];
   weakPrerequisite?: WeakPrerequisite | null;
@@ -135,7 +135,7 @@ const wrong = (x: Attempt): boolean => x.result === "incorrect" || x.result === 
  * Wrong unaided answers on the concept in a row, ending with the latest one at or before `until`
  * (leaving out `skip`). A helped answer ends the run: help changes what a wrong answer says.
  */
-export function wrongRunBefore(concept: string, attempts: Attempt[], until?: string, skip?: string): number {
+function wrongRunBefore(concept: string, attempts: Attempt[], until?: string, skip?: string): number {
   const mine = attempts.filter((x) => x.concept === concept && !x.probe && countable(x) && x.id !== skip && (until === undefined || x.timestamp <= until)).sort((x, y) => (x.timestamp < y.timestamp ? -1 : x.timestamp > y.timestamp ? 1 : 0));
   let run = 0;
   for (const x of mine.reverse()) {
@@ -180,7 +180,7 @@ export interface Branch {
   misconception?: string;
 }
 
-export interface MoveInput {
+interface MoveInput {
   intent: Intent;
   /** A question is open. */
   pending: boolean;
@@ -201,7 +201,7 @@ export interface MoveInput {
 }
 
 /** An answer that hedges: a guess, or two answers at once. Read in code, so a hedge is never mistaken for a reason. */
-export function hedged(answer: string): boolean {
+function hedged(answer: string): boolean {
   return /\b(i guess(ed)?|just guess(ed|ing)?|not sure|no idea why|maybe|probably|i think it'?s|might be|could be)\b/i.test(answer) || /\b[A-E]\s+or\s+[A-E]\b/.test(answer);
 }
 
@@ -248,7 +248,7 @@ function latest(attempts: Attempt[], concept: string): { usable: Attempt | null;
 }
 
 /** The follow-ups an answer can lead to, decided before it is marked, for the model to pick from by its mark. */
-export function branches(ms: Misconception[], askedUnder: string, targets: string, discriminates: string, ctx: { weakPrerequisite?: WeakPrerequisite | null; failing?: boolean } = {}): Branch[] {
+function branches(ms: Misconception[], askedUnder: string, targets: string, discriminates: string, ctx: { weakPrerequisite?: WeakPrerequisite | null; failing?: boolean } = {}): Branch[] {
   // The same order as diagnoseWrong, so the model's pick and code's rule agree.
   const out: Branch[] = [{ when: "you cannot tell whether it is right, or the work is too incomplete to judge", move: "probe", reason: "AMBIGUOUS_ANSWER" }];
   for (const m of ms.slice(0, 3)) {

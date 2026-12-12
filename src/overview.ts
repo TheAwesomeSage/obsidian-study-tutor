@@ -87,7 +87,7 @@ export function recommend(infos: TopicInfo[], activeDir: string | null, minutes:
   return { info: best.info, step: best.info.step, why: best.info.step.detail + quick };
 }
 
-export interface WorkloadDay {
+interface WorkloadDay {
   day: string;
   /** Flashcards due that day. Day 0 also counts every overdue card. */
   cards: number;
@@ -97,7 +97,7 @@ export interface WorkloadDay {
   minutes: number;
 }
 
-export interface Workload {
+interface Workload {
   days: WorkloadDay[];
   /** Seconds per item: the median of recorded answer times, or DEFAULT_SECONDS_PER_ITEM. */
   secondsPerItem: number;

@@ -12,7 +12,7 @@ import { Mode, words } from "./formats";
 
 export type Route = "simple" | "standard" | "complex";
 
-export interface RouteDecision {
+interface RouteDecision {
   route: Route;
   reason: string;
 }

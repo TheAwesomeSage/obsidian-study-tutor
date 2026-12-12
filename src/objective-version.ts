@@ -30,15 +30,15 @@ export interface ObjectiveVersion {
 }
 
 /** Per subskill: the objective versions it teaches now, and its latest material change. */
-export interface ConceptRevision {
+interface ConceptRevision {
   refs: string[];
   at?: string;
   why?: string;
 }
 
 /** An objective at a version, as attempts and concepts record it. */
-export const formatRef = (id: string, v: number): string => `${id}@${v}`;
-export function parseRef(r: string): [string, number] {
+const formatRef = (id: string, v: number): string => `${id}@${v}`;
+function parseRef(r: string): [string, number] {
   const i = r.lastIndexOf("@");
   return [r.slice(0, i), Number(r.slice(i + 1))];
 }

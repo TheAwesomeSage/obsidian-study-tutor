@@ -18,7 +18,7 @@ export interface AnswerSpec {
   help: string;
   parse(raw: string): Json | undefined;
 }
-export interface SystemsView {
+interface SystemsView {
   steps: number;
   render(position: number): void;
   reset(): void;
@@ -26,7 +26,7 @@ export interface SystemsView {
   response(): JsonObject;
   answer: AnswerSpec;
 }
-export interface SystemsHooks { step(): void; settings(): void }
+interface SystemsHooks { step(): void; settings(): void }
 
 const number: AnswerSpec["parse"] = (raw) => { const t = raw.trim(); const n = Number(t); return t && Number.isFinite(n) ? n : undefined; };
 const numbers: AnswerSpec["parse"] = (raw) => {

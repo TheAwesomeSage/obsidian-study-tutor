@@ -21,7 +21,7 @@ import { SchedulerChoice, SchedulerRecord, syncScheduler } from "./scheduler";
 import { USAGE_HEAD, UsageEvent, parseUsage, usageMonth } from "./usage-log";
 
 /** One learner interaction with an activity. Kept apart from evidence.md; only an assessed answer also becomes an attempt there. */
-export interface ActivityEvent {
+interface ActivityEvent {
   t: string;
   activityId: string;
   conceptId: string;
@@ -37,7 +37,7 @@ export interface ActivityEvent {
 }
 
 /** A capability that no module has, with what motivated it, for a separate development pass. */
-export interface CapabilityRequest {
+interface CapabilityRequest {
   t: string;
   topic: string;
   conceptId: string;

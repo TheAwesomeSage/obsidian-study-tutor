@@ -5,7 +5,7 @@
 
 import type { Attempt } from "./evidence";
 
-export interface Structure {
+interface Structure {
   slug: string;
   name: string;
   /** What every case of it does, in a sentence that holds for both sides of a bridge. */

@@ -32,22 +32,22 @@ export interface BktParams {
 export const BKT_DEFAULTS: BktParams = { pInit: 0.3, pLearn: 0.15, pSlip: 0.1, pGuess: 0.2 };
 
 /** How every BKT number is labelled wherever it is shown. */
-export const BKT_LABEL = "BKT (shadow, not used for decisions)";
+const BKT_LABEL = "BKT (shadow, not used for decisions)";
 
 /** Only the latest this-many attempts on a subskill are traced, so the cost stays bounded. */
-export const BKT_HISTORY = 600;
+const BKT_HISTORY = 600;
 
 /** Below this many scored answers the Brier comparison is shown with a warning that it cannot tell the two apart. */
-export const BKT_MIN_COMPARE = 20;
+const BKT_MIN_COMPARE = 20;
 
 /** The guess probability for a question with this many options (0 when it is not multiple choice). */
-export const guessFor = (p: BktParams, options = 0): number => (options >= 2 ? Math.max(p.pGuess, 1 / options) : p.pGuess);
+const guessFor = (p: BktParams, options = 0): number => (options >= 2 ? Math.max(p.pGuess, 1 / options) : p.pGuess);
 
 /**
  * One BKT observation. `pCorrect` is the prediction made before the answer; `posterior` is
  * P(known) given the answer; `next` adds the chance of learning before the next observation.
  */
-export function bktStep(pKnown: number, correct: boolean, p: BktParams, guess = p.pGuess): { pCorrect: number; posterior: number; next: number } {
+function bktStep(pKnown: number, correct: boolean, p: BktParams, guess = p.pGuess): { pCorrect: number; posterior: number; next: number } {
   const pCorrect = pKnown * (1 - p.pSlip) + (1 - pKnown) * guess;
   const known = pKnown * (correct ? 1 - p.pSlip : p.pSlip);
   const unknown = (1 - pKnown) * (correct ? guess : 1 - guess);
@@ -55,7 +55,7 @@ export function bktStep(pKnown: number, correct: boolean, p: BktParams, guess = 
   return { pCorrect, posterior, next: posterior + (1 - posterior) * p.pLearn };
 }
 
-export interface BktStepRecord {
+interface BktStepRecord {
   attempt: string;
   at: string;
   correct: boolean;
@@ -70,7 +70,7 @@ export interface BktStepRecord {
   confidence: number | null;
 }
 
-export interface BktTrace {
+interface BktTrace {
   skill: number;
   params: BktParams;
   /** One per observation, in time order. */

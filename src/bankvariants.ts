@@ -166,7 +166,7 @@ const HELP: Partial<Record<TaskKind, string>> = {
 export const taskHelp = (task: BankTask | null): string | undefined => (task ? HELP[task.kind] : undefined);
 
 /** A task code sets next, with the step and reason the session record shows. */
-export interface FollowUp {
+interface FollowUp {
   question: Question;
   action: string;
   reason: string;
@@ -187,7 +187,7 @@ export function followUp(task: BankTask, a: Attempt, s: LearnerState, asked: str
   return question && { question, action: "repair", reason: "Your answer matched a known mistake, so a worked solution that makes it comes next: find the step and fix it. It counts as helped work." };
 }
 
-export interface TaskMark {
+interface TaskMark {
   grade: Grade;
   /** The expected mistake the answer matches, as recorded in the attempt's error type. */
   mistake: string;
@@ -232,7 +232,7 @@ export function markTask(task: BankTask, reply: string): TaskMark | null {
 }
 
 /** A change to one mistake card after an attempt: which card, and the grade it is scheduled with. */
-export interface MistakeUpdate {
+interface MistakeUpdate {
   id: string;
   grade: Grade;
 }

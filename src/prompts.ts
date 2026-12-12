@@ -16,7 +16,7 @@ import askMd from "../skills/ask.md";
 import assessMd from "../skills/assess.md";
 import { Chat, LearnerState, Mode, Topic, chatForPrompt, stateForPrompt, words } from "./formats";
 
-export function splitSubjects(md: string): Record<string, string> {
+function splitSubjects(md: string): Record<string, string> {
   const out: Record<string, string> = {};
   const parts = md.split(/^# Subject card:\s*(.+)$/m);
   for (let i = 1; i + 1 < parts.length; i += 2) {

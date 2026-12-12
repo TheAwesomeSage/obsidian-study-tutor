@@ -60,7 +60,7 @@ export function rangeBounds(s: ProjectileSettings): [number, number] {
 }
 export function hitsTarget(s: ProjectileSettings): boolean { return Math.abs(projectile(s).range - s.target) <= s.tolerance; }
 export interface AlgorithmSettings { algorithm: "index" | "bubble-sort" | "linear-search" | "binary-search"; values: number[]; target: number; index: number }
-export interface TraceEvent {
+interface TraceEvent {
   type: "read" | "write" | "compare" | "swap" | "complete";
   indices: number[]; values: number[]; detail: string; result?: number | number[];
 }

@@ -66,7 +66,7 @@ export const MEMORY_DEFAULTS: MemoryParams = {
   prereqPrior: true,
 };
 
-export const MEMORY_LABEL = "Memory model (shadow, not used for decisions)";
+const MEMORY_LABEL = "Memory model (shadow, not used for decisions)";
 
 const DAY = 86_400_000;
 const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
@@ -74,7 +74,7 @@ const clamp01 = (x: number): number => Math.min(1, Math.max(0, x));
 /** FSRS-style retrievability after `days` at stability `s`. */
 export const retrievability = (days: number, s: number): number => (days <= 0 ? 1 : 1 / (1 + days / (9 * Math.max(0.01, s))));
 
-export interface ConceptMemory {
+interface ConceptMemory {
   pKnown: number;
   stability: number;
   /** When the memory was last refreshed, or null when it never was here (knowledge from before). */
@@ -82,7 +82,7 @@ export interface ConceptMemory {
   started: boolean;
 }
 
-export interface MemoryStepRecord {
+interface MemoryStepRecord {
   skill: number;
   attempt: string;
   at: string;
@@ -95,14 +95,14 @@ export interface MemoryStepRecord {
   confidence: number | null;
 }
 
-export interface MemoryReplay {
+interface MemoryReplay {
   params: MemoryParams;
   steps: MemoryStepRecord[];
   /** State after the last event, per subskill. */
   concepts: Record<number, ConceptMemory>;
 }
 
-export interface MemoryInputs {
+interface MemoryInputs {
   params?: Partial<MemoryParams>;
   /** Option counts of multiple-choice questions by id (bkt.ts mcqOptions). */
   options?: Record<string, number>;
@@ -122,7 +122,7 @@ const byTime = (a: { at: string }, b: { at: string }): number => (a.at < b.at ? 
  * The attempt ids that are independent data points, exactly as skillEvidence counts them (the
  * same test bkt.ts uses). Everything else on the subskill is help, exposure or not evidence.
  */
-export function observationIds(attempts: Attempt[], skill: number): Set<string> {
+function observationIds(attempts: Attempt[], skill: number): Set<string> {
   const mine = attempts.filter((a) => a.skill === skill && !a.probe).sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0));
   const out = new Set<string>();
   let prev = 0;
@@ -143,7 +143,7 @@ function readOut(c: ConceptMemory, at: string, p: MemoryParams): { pKnown: numbe
 }
 
 /** The predicted chance of a fully correct unaided answer now. */
-export function predictCorrect(c: ConceptMemory, at: string, p: MemoryParams, guess = p.pGuess): number {
+function predictCorrect(c: ConceptMemory, at: string, p: MemoryParams, guess = p.pGuess): number {
   const { pKnown, r } = readOut(c, at, p);
   const avail = pKnown * r;
   return avail * (1 - p.pSlip) + (1 - avail) * guess;

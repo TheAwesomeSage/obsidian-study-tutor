@@ -35,7 +35,7 @@ import { baseQuestionId } from "./families";
 import { MoveDecision, REASON_TEXT, afterMark, chooseMove, moveBrief, weakPrerequisite } from "./tutormove";
 import { CourseMaterial, lessonDepth } from "./lessondepth";
 import { CourseExpander, ExpansionRecord, GO_FURTHER, expansionNote, expansionRequest, inCourse } from "./expansion";
-import { prereqChecks, setPrereqCheck, taskTypeFor, EngineSettings, TurnResult, TurnOpts, COMPUTE_ROUNDS, FIRST_CHECK_WAIT_MS, MAX_ANSWER_SECONDS, looksMathematical, MODE_NAME, TEACHING, ERROR_TYPES, LOOKS_BACK, daysBetween, equivalenceKind, applyAttempt } from "./engine-common";
+import { hearAnswer, prereqChecks, setPrereqCheck, taskTypeFor, EngineSettings, TurnResult, TurnOpts, COMPUTE_ROUNDS, FIRST_CHECK_WAIT_MS, MAX_ANSWER_SECONDS, looksMathematical, MODE_NAME, TEACHING, ERROR_TYPES, LOOKS_BACK, daysBetween, equivalenceKind, applyAttempt } from "./engine-common";
 import * as toolFns from "./engine-tools";
 import * as activityFns from "./engine-activities";
 import * as bankFns from "./engine-bank";
@@ -470,10 +470,7 @@ export class Engine {
     const attached = chatAttachment(chat, opts.attached);
     if (opts.attached && !message.trim()) await this.store.saveChat(chatPath, chat);
     if (message.trim()) {
-      chat.messages.push({ role: "you", text: message.trim() });
-      // Kept with the message, so a failed turn that is retried still has the confidence given.
-      chat.fm.pending_confidence = typeof opts.confidence === "number" ? opts.confidence : "";
-      chat.fm.answered_at = now;
+      hearAnswer(chat, message.trim(), opts, now);
       chat.fm.await_continue = "";
       await this.store.saveChat(chatPath, chat);
     }

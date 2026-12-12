@@ -268,7 +268,7 @@ export function wouldCycle(edges: CourseEdge[], from: string, to: string): boole
   return false;
 }
 
-export interface Neighbourhood {
+interface Neighbourhood {
   /** Direct prerequisites: what the concept requires. */
   prerequisites: CourseEdge[];
   /** Direct dependents: what requires the concept. */

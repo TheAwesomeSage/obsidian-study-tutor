@@ -25,7 +25,7 @@ export interface FsrsMemory {
   last: string;
 }
 
-export interface Scheduler {
+interface Scheduler {
   /** Stored in the learner state with the version, as "fsrs@6". */
   readonly id: SchedulerId;
   /** Bumped whenever the same history would be scheduled differently. */
@@ -106,7 +106,7 @@ export const SM2: Scheduler = {
 const sm2Part = (c: CardSched | Sm2State): Sm2State => ({ due: c.due, interval: c.interval, ease: c.ease, reps: c.reps, lapses: c.lapses });
 
 /** The day SM-2 has the card due. Under FSRS `due` is FSRS's, and SM-2's is its interval after the last review. */
-export const sm2Due = (c: CardSched): string => (c.fsrs ? addDays(c.fsrs.last, c.interval) : c.due);
+const sm2Due = (c: CardSched): string => (c.fsrs ? addDays(c.fsrs.last, c.interval) : c.due);
 
 /** The card's SM-2 state as SM-2 alone would have it. */
 export const sm2State = (c: CardSched): Sm2State => ({ ...sm2Part(c), due: sm2Due(c) });
@@ -175,7 +175,7 @@ export function fsrsStep(mem: FsrsMemory | undefined, grade: Grade, today: strin
  * review was a lapse (reps 0, interval 0) takes the stability of a failed first review, w0. The
  * last review is SM-2's due day less its interval. A card never reviewed has no memory.
  */
-export function memoryFromSm2(st: Sm2State): FsrsMemory | undefined {
+function memoryFromSm2(st: Sm2State): FsrsMemory | undefined {
   if (st.reps === 0 && st.lapses === 0) return undefined;
   const s = st.reps === 0 || st.interval <= 0 ? W[0] : st.interval;
   const growth = Math.exp(W[8]) * s ** -W[9] * (Math.exp(0.1 * W[10]) - 1);
@@ -183,7 +183,7 @@ export function memoryFromSm2(st: Sm2State): FsrsMemory | undefined {
 }
 
 /** The card's FSRS memory from its history: the log replayed from `logFrom` (or from nothing), else its SM-2 fields. */
-export function memoryOf(card: CardSched): FsrsMemory | undefined {
+function memoryOf(card: CardSched): FsrsMemory | undefined {
   if (!card.log?.length) return memoryFromSm2(sm2State(card));
   let mem = card.logFrom ? memoryFromSm2(card.logFrom) : undefined;
   for (const e of card.log) mem = fsrsStep(mem, e.grade, e.day);

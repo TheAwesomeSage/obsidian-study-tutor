@@ -17,7 +17,7 @@ import { CODE_LIMITS, type CodeBackend, boundDetail, boundMessage, codeReport, j
 import { type BundleFiles, PYODIDE_WORKER_PRELUDE } from "./sympy";
 
 /** The trusted Python side. `_make_runner()` locks the interpreter down and returns `run(request_json) -> result_json`. */
-export const PY_HARNESS = String.raw`
+const PY_HARNESS = String.raw`
 def _make_runner():
     import sys, io, json, traceback, linecache, builtins, itertools
     take = itertools.islice
@@ -249,7 +249,7 @@ function codeRunnerCore(py, post) {
 `;
 
 /** Source of the plugin's code-runner worker: Node removed, Pyodide loaded from the bundle in memory, then locked down. */
-export const PY_WORKER_SOURCE = `
+const PY_WORKER_SOURCE = `
 ${PYODIDE_WORKER_PRELUDE}
 ${PY_WORKER_CORE}
 const postToHost = self.postMessage.bind(self);
@@ -405,7 +405,7 @@ class PySession {
 const str = (x: unknown): string => (typeof x === "string" ? x : "");
 
 /** Treat even the isolated worker's trace as untrusted, bounded data. */
-export function readCodeTrace(value: unknown, lines: number): CodeTraceStep[] {
+function readCodeTrace(value: unknown, lines: number): CodeTraceStep[] {
   if (!Array.isArray(value)) return [];
   return value.slice(0, 120).flatMap((item: unknown) => {
     if (!item || typeof item !== "object") return [];

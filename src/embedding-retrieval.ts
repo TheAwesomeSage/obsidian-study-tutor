@@ -3,8 +3,8 @@
 import {cloudModelName,type LocalEmbeddingModel} from "./ollama";
 import type {PassageSelector,SemanticCandidate,SemanticSelection} from "./semantic-retrieval";
 
-export const EMBEDDING_CANDIDATES=64;
-export const EMBEDDING_MIN_SCORE=0.45; // Conservative product default; not a mastery probability.
+const EMBEDDING_CANDIDATES=64;
+const EMBEDDING_MIN_SCORE=0.45; // Conservative product default; not a mastery probability.
 
 export class EmbeddingPassageSelector implements PassageSelector {
   private vectors=new Map<string,number[]>();

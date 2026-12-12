@@ -12,20 +12,20 @@ import { bridgeComparison, timeToIndependence } from "./structures";
 export const CALL_COUNT_CAVEAT = "Call counts are not savings. Fewer model calls says nothing about cost, time or learning until tokens, cost, time and outcomes are measured on matched work, with the same learners, material and model.";
 
 /** What the code does not save, so a pilot has to log it separately. */
-export const NOT_RECORDED = [
+const NOT_RECORDED = [
   "Token use and cost per study turn: saved in _logs/usage only while Record usage is on, and only from the version that added it.",
   "Token use and cost of a compile: shown in the compile notice and returned to the caller, not saved in the course package.",
   "Time spent reading lessons or worked examples: only the time from a question being asked to its answer is saved (Attempt.seconds).",
   "Outcomes outside the plugin: unseen tasks, delayed tests and transfer tasks must be set and marked by the pilot itself.",
 ];
 
-export interface Stat {
+interface Stat {
   n: number;
   median: number | null;
   p90: number | null;
 }
 
-export interface MetricsInput {
+interface MetricsInput {
   /** Course packages as saved (package.md); only `topic` and `staged.metrics` are read. */
   packages: { topic?: string; staged?: { metrics?: Record<string, unknown> } | null }[];
   /** Attempts by topic, as saved in each evidence.md. */
@@ -38,7 +38,7 @@ export interface MetricsInput {
   assessments?: { criteria?: { verdict?: unknown }[] }[];
 }
 
-export interface MetricsSummary {
+interface MetricsSummary {
   compile: { packages: number; staged: number; totals: Record<string, number>; elapsedMs: Stat };
   attempts: { total: number; byGrading: Record<string, number>; markedByCode: number; markedByModel: number; selfRated: number; ungraded: number; disputed: number; assisted: number; answerSeen: number; independent: number; probes: number; probeCorrect: number; seconds: Stat };
   activities: { records: number; byStatus: Record<string, number>; localCalls: number; repairs: number; claudeCalls: number; firstPassValid: number; firstPassKnown: number; wallMs: Stat; localMs: Stat; loadMs: Stat; promptTokens: number; evalTokens: number };
@@ -174,7 +174,7 @@ export function packageFromText(text: string): MetricsInput["packages"][number] 
 }
 
 /** The records in a saved jsonl block (evidence.md, activities.md, decisions.md). Damaged lines are skipped. */
-export function jsonlFromText(text: string): Record<string, unknown>[] {
+function jsonlFromText(text: string): Record<string, unknown>[] {
   const out: Record<string, unknown>[] = [];
   for (const line of text.split(/\r?\n/)) {
     if (!line.startsWith("{")) continue;

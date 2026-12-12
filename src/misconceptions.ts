@@ -16,7 +16,7 @@ import { similarity, slug } from "./course";
 
 export type MisconceptionStatus = "suspected" | "confirmed" | "resolved";
 
-export type MisconceptionCause =
+type MisconceptionCause =
   /** A marked answer was classified as showing it. */
   | "classified"
   /** Shown again, on a different question. */
@@ -97,7 +97,7 @@ export function parseMisconception(raw: unknown): Misconception | null {
 const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, " ").trim();
 
 /** A stable id for a new misconception: the concept's id and the description, made unique. */
-export function misconceptionId(concept: string, description: string, taken: Set<string>): string {
+function misconceptionId(concept: string, description: string, taken: Set<string>): string {
   const stem = `${concept || "unplaced"}#${slug(description).slice(0, 40).replace(/-+$/, "")}`;
   let id = stem;
   for (let i = 2; taken.has(id); i++) id = `${stem}-${i}`;
@@ -123,7 +123,7 @@ const shows = (a: Attempt | undefined): boolean => countable(a) && (a.result ===
 const corrects = (a: Attempt | undefined): boolean => countable(a) && a.result === "correct" && !a.assisted && !a.answerExposed;
 
 /** The evidence still standing behind a record, against the attempts as they are now. */
-export function standing(rec: Misconception, attempts: Attempt[]): { supports: Attempt[]; discriminating: Attempt[]; corrections: Attempt[] } {
+function standing(rec: Misconception, attempts: Attempt[]): { supports: Attempt[]; discriminating: Attempt[]; corrections: Attempt[] } {
   const by = new Map(attempts.map((a) => [a.id, a]));
   const supports = rec.evidence.map((id) => by.get(id)).filter((a): a is Attempt => shows(a));
   return {
@@ -169,7 +169,7 @@ const move = (rec: Misconception, to: MisconceptionStatus, cause: MisconceptionC
 };
 
 /** What one marked answer says about misconceptions. */
-export interface Observation {
+interface Observation {
   attempt: Attempt;
   /** The tutor's classification of the error, when it named a pattern. */
   pattern?: { id?: string; description: string } | null;
@@ -194,7 +194,7 @@ export interface Observation {
  *   - An unaided correct answer to a question aimed at it (or that the tutor says shows it
  *     corrected), after its evidence, resolves it. Help, a seen answer or a self-rating never do.
  */
-export function observe(list: Misconception[], o: Observation, attempts: Attempt[] = []): { list: Misconception[]; changes: string[]; notes: string[] } {
+function observe(list: Misconception[], o: Observation, attempts: Attempt[] = []): { list: Misconception[]; changes: string[]; notes: string[] } {
   const out = list.map((m) => ({ ...m, history: [...m.history], evidence: [...m.evidence], discriminating: [...m.discriminating], corrections: [...m.corrections] }));
   const changes: string[] = [];
   const notes: string[] = [];

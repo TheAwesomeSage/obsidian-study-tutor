@@ -16,14 +16,14 @@ import { isObj as isObject } from "./jsonschema";
 import { ReasoningAssessment, resultOnly } from "./reasoning";
 import { neutraliseRemote } from "./safemd";
 
-export const CODE_LANGUAGES: CodeLanguage[] = ["python", "cpp", "c"];
+const CODE_LANGUAGES: CodeLanguage[] = ["python", "cpp", "c"];
 const COMPARES: CodeCompare[] = ["exact", "trim", "tokens", "float"];
 const TEST_STATUSES: CodeTestStatus[] = ["pass", "fail", "error", "timeout"];
 const RUN_STATUSES: CodeRunReport["status"][] = ["ran", "compile-error", "unavailable", "rejected"];
-export const LANGUAGE_NAME: Record<CodeLanguage, string> = { python: "Python", cpp: "C++", c: "C" };
+const LANGUAGE_NAME: Record<CodeLanguage, string> = { python: "Python", cpp: "C++", c: "C" };
 
 /** What a task may hold. Anything over these is refused, not trimmed, so a test is never silently changed. */
-export const CODE_LIMITS = { json: 24_000, tests: 30, name: 80, field: 4_000, starter: 8_000, solution: 6_000, minMs: 100, maxMs: 10_000, defaultMs: 2_000, depth: 8 };
+const CODE_LIMITS = { json: 24_000, tests: 30, name: 80, field: 4_000, starter: 8_000, solution: 6_000, minMs: 100, maxMs: 10_000, defaultMs: 2_000, depth: 8 };
 
 const TASK_KEYS = ["language", "entry", "tests", "timeLimitMs", "concurrent", "sanitizers", "starter"];
 const TEST_KEYS = ["name", "stdin", "args", "expected", "hidden", "compare"];
@@ -36,12 +36,12 @@ const PY_RESERVED = new Set(
     "abs aiter all anext any ascii bin bool breakpoint bytearray bytes callable chr classmethod compile complex copyright credits delattr dict dir divmod enumerate eval exec exit filter float format frozenset getattr globals hasattr hash help hex id input int isinstance issubclass iter len license list locals map max memoryview min next object oct open ord pow print property quit range repr reversed round set setattr slice sorted staticmethod str sum super tuple type vars zip").split(" "),
 );
 
-export type CodeTaskCheck = { task: CodeTask } | { error: string };
+type CodeTaskCheck = { task: CodeTask } | { error: string };
 
 const fail = (error: string): CodeTaskCheck => ({ error });
 
 /** A test's label, safe to show anywhere: no control characters and nothing Markdown or HTML would act on. */
-export const cleanName = (s: string): string => s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/[`<>[\]!*|\\#~$]/g, "").replace(/\s+/g, " ").trim().slice(0, CODE_LIMITS.name);
+const cleanName = (s: string): string => s.replace(/[\u0000-\u001f\u007f]/g, " ").replace(/[`<>[\]!*|\\#~$]/g, "").replace(/\s+/g, " ").trim().slice(0, CODE_LIMITS.name);
 
 /** True for plain JSON data within the depth limit: no functions, no undefined, no non-finite numbers. */
 function jsonData(v: unknown, depth = 0): boolean {
@@ -180,7 +180,7 @@ const clip = (s: string, n: number): string => (s.length > n ? `${s.slice(0, n -
  * in code such as `#include <set>` is put back. A line that would start a new chat message is
  * broken up, so the chat file still reads back the same.
  */
-export function fenced(text: string, label = "text"): string {
+function fenced(text: string, label = "text"): string {
   const body = text.replace(/&lt;/g, "<").replace(/^%%msg:/gm, "%​%msg:").replace(/\s+$/, "");
   const longest = Math.max(2, ...(body.match(/`+/g) ?? []).map((r) => r.length));
   const fence = "`".repeat(longest + 1);
@@ -324,7 +324,7 @@ export function normaliseCodeRun(raw: unknown): CodeRunRecord | undefined {
 }
 
 /** A run with execution evidence: the code ran, or it failed to compile. "unavailable" and "rejected" carry none. */
-export const executed = (r: CodeRunReport): boolean => r.status === "ran" || r.status === "compile-error";
+const executed = (r: CodeRunReport): boolean => r.status === "ran" || r.status === "compile-error";
 
 /** The report for a run that never started: no runner on the engine, or the runner failed outright. */
 export const notRun = (language: CodeLanguage, why: string): CodeRunReport => ({ status: "unavailable", language, backend: "", message: why, tests: [], passed: 0, total: 0, limits: "", ms: 0 });
@@ -334,12 +334,12 @@ export const notRun = (language: CodeLanguage, why: string): CodeRunReport => ({
  * passing tests cannot establish. It reads as an assumption (reasoning.ts), so a passing answer
  * whose races nobody checked is partly right and inconclusive under normaliseMark.
  */
-export const RACE_POINT = "assumes no data race between threads";
+const RACE_POINT = "assumes no data race between threads";
 
 /** Sanitizer output names a thread sanitizer when the backend built with one. */
 const threadSanitized = (r: CodeRunReport): boolean => r.sanitizer === "clean" && /thread|tsan/i.test(r.backend);
 
-export interface CodeMarking {
+interface CodeMarking {
   /** The overall mark the run proposes, before normaliseMark holds it to the breakdown. */
   proposed: "correct" | "partial" | "incorrect";
   /** What the run established: the result, and for threaded code whether a thread sanitizer ran clean. Nothing about the method. */

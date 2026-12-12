@@ -12,7 +12,6 @@ import { FsrsMemory, ReviewEntry, SchedulerRecord, Sm2State, formatLog, formatMe
 // Parsing and serialising of the plugin's markdown files. Pure functions, no Obsidian imports.
 
 export type Mode = "auto" | "tutor" | "teach" | "quiz" | "expert";
-export const MODES: Mode[] = ["auto", "tutor", "teach", "quiz", "expert"];
 export type SourceMode = "notes" | "spec" | "subject";
 export type FmValue = string | number | string[];
 export type Frontmatter = Record<string, FmValue>;
@@ -269,7 +268,7 @@ export function parseTopic(md: string): Topic {
   return { title: fmStr(fm, "title") || (h1 ? h1[1].trim() : "Untitled"), fm, overview: section(body, "Overview"), outcome: section(body, "Outcome"), subskills, body: body.trim(), objectives, ...(examDate ? { examDate } : {}) };
 }
 
-export interface CompileOutput {
+interface CompileOutput {
   topicBody: string;
   subject: string;
   questionsBody: string;
@@ -527,7 +526,7 @@ export function sameShortAnswer(given: string, expected: string): boolean {
 }
 
 /** The value of an answer that is nothing but a number ("5", "$-0.25$"), otherwise null. */
-export function plainNumber(s: string): number | null {
+function plainNumber(s: string): number | null {
   const t = s.replace(/\$/g, "").replace(/\s+/g, "").replace(/[.;,]+$/, "").replace(/−/g, "-");
   return /^[+-]?(\d+(\.\d+)?|\.\d+)$/.test(t) ? Number(t) : null;
 }
@@ -595,6 +594,14 @@ export interface LearnerState {
   newCount: number;
 }
 
+/** Counts one marked answer in the subskill's bank tally. Subskills the state does not know are left alone. */
+export function tallyBank(state: LearnerState, subskill: number, right: boolean): void {
+  if (!(subskill in state.names)) return;
+  const b = state.bank[subskill] ?? (state.bank[subskill] = { right: 0, total: 0 });
+  b.total += 1;
+  if (right) b.right += 1;
+}
+
 export const blankState = (topic = "", target = 4): LearnerState => ({ topic, target, focus: null, names: {}, levels: {}, bank: {}, misconceptions: [], cards: {}, newDate: "", newCount: 0, attempts: [], changes: [], priorities: {}, taught: {}, concepts: {} });
 
 /**
@@ -646,7 +653,7 @@ export function setLevel(s: LearnerState, n: number, to: number | null, cause: s
 
 /** The evidence for one subskill and the level it can hold. */
 /** What a subskill's evidence is measured against: its latest material objective change, if any. */
-export const revisionOf = (s: LearnerState, n: number): { at: string; why: string; refs?: string[] } | undefined => (s.revisions?.[n] ? { ...s.revisions[n], refs: s.objectiveRefs?.[n] } : undefined);
+const revisionOf = (s: LearnerState, n: number): { at: string; why: string; refs?: string[] } | undefined => (s.revisions?.[n] ? { ...s.revisions[n], refs: s.objectiveRefs?.[n] } : undefined);
 
 /** The objective versions an attempt on this subskill assesses now, as a field to spread into it. Empty when the course has none recorded. */
 export const objectiveStamp = (s: LearnerState, n: number): { objectives?: string[] } => (s.objectiveRefs?.[n]?.length ? { objectives: [...s.objectiveRefs[n]] } : {});
@@ -769,7 +776,7 @@ export function stateForPrompt(s: LearnerState, today: string): string {
   return lines.join("\n");
 }
 
-export interface StateUpdate {
+interface StateUpdate {
   levels?: Record<string, unknown>;
   focus?: unknown;
   add_misconceptions?: unknown;
@@ -1019,7 +1026,7 @@ export function prereqMap(topic: Topic): Prereqs {
 }
 
 /** The direct prerequisites of `n` that the learner holds below level `need`, weakest first. */
-export function weakPrereqs(s: LearnerState, pre: Prereqs, n: number, need: number): number[] {
+function weakPrereqs(s: LearnerState, pre: Prereqs, n: number, need: number): number[] {
   const lvl = (k: number) => s.levels[k] ?? -1;
   return (pre[n] ?? []).filter((p) => p in s.names && lvl(p) < need).sort((a, b) => lvl(a) - lvl(b) || a - b);
 }
@@ -1104,7 +1111,7 @@ export function nextStep(s: LearnerState, today: string, dueOverride?: number, p
 }
 
 /** Days without practice after which a subskill at target is worth a retrieval check. */
-export const STALE_DAYS = 21;
+const STALE_DAYS = 21;
 
 /** What to do with one subskill the learner picked from the graph: a lesson if it is new, otherwise the tutor. */
 export function stepFor(s: LearnerState, n: number): NextStep {

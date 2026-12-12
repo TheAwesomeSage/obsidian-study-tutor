@@ -11,7 +11,7 @@ import { currentSealed, probeQueue, spentSealed } from "./probe";
 import { baseQuestionId } from "./families";
 import { sentAsCode } from "./codequestions";
 import { markBankAnswer, verdictText } from "./engine-bank";
-import type { TurnOpts, TurnResult } from "./engine-common";
+import { answerFrom, hearAnswer, localSay, type TurnOpts, type TurnResult } from "./engine-common";
 import type { Engine } from "./engine";
 
 export const PROBE_NO_HELP = "This is a cold probe, so there is no help until it ends. Answer as best you can, or say **skip**.";
@@ -55,18 +55,13 @@ export async function probeTurn(eng: Engine, dir: string, chatPath: string, mess
   const queue = fmList(chat.fm, "probe_queue");
   const pending = sealed.find((q) => q.id === fmStr(chat.fm, "card"));
   const text = message.trim();
-  const last = chat.messages[chat.messages.length - 1];
-  const say = async (reply: string, extra: Partial<TurnResult> = {}): Promise<TurnResult> => {
-    chat.messages.push({ role: "tutor", text: reply });
-    await eng.store.saveChat(chatPath, chat);
-    return { reply, changes: [], state, usage: zeroUsage(), local: true, ...extra };
-  };
+  const say = localSay(eng.store, chatPath, chat, state);
 
   if (fmStr(chat.fm, "probe_done")) return say("This cold probe is finished. Start another from the topic page when one is due.");
   // A recompile can retire the open question; the probe goes on with the next one that is left.
   if (!pending || spentSealed(sealed, state.attempts).has(pending.id)) return advance("");
 
-  const answer = text || (last?.role === "you" ? last.text : "");
+  const answer = answerFrom(chat, text);
   if (!answer) return say(formatQuizQuestion(pending, state));
   // A question or a request for a visual is help, and a cold probe gives none. Only a closing "?" makes a
   // question here: an answer may well start with "when" or "how". A block of code for a code question is an answer.
@@ -75,9 +70,7 @@ export async function probeTurn(eng: Engine, dir: string, chatPath: string, mess
     return say(PROBE_NO_HELP);
   }
   if (text) {
-    chat.messages.push({ role: "you", text });
-    chat.fm.pending_confidence = typeof opts.confidence === "number" ? opts.confidence : "";
-    chat.fm.answered_at = now;
+    hearAnswer(chat, text, opts, now);
     await eng.store.saveChat(chatPath, chat);
   }
 

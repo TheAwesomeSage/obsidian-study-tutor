@@ -34,7 +34,7 @@ function exit(b: Box, tx: number, ty: number, pad = 2) {
 }
 
 /** A short text description of the diagram for screen readers. */
-export function describeDiagram(b: DiagramBlueprint): string {
+function describeDiagram(b: DiagramBlueprint): string {
   const label = (id: string) => b.nodes.find((n) => n.id === id)?.label ?? id;
   const parts: string[] = [b.title + "."];
   if (b.layout === "state-machine") {

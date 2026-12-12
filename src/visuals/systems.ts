@@ -6,7 +6,7 @@
 
 import type { DescriptorBlueprint, DescriptorOp, ProcessBlueprint, ProcessEvent, ProcessState, RaceBlueprint, RingBlueprint } from "./blueprints";
 
-export interface StepError { index: number; message: string }
+interface StepError { index: number; message: string }
 
 // ---------- process states ----------
 
@@ -19,7 +19,7 @@ export const PROCESS_TRANSITIONS: Record<ProcessEvent, { from: ProcessState; to:
   wake: { from: "waiting", to: "ready", meaning: "its I/O or event completed" },
   exit: { from: "running", to: "terminated", meaning: "it has finished" },
 };
-export interface ProcessFrame { states: Record<string, ProcessState>; event: ProcessEvent | null; pid: string | null; detail: string }
+interface ProcessFrame { states: Record<string, ProcessState>; event: ProcessEvent | null; pid: string | null; detail: string }
 
 export function runProcesses(b: ProcessBlueprint): { frames: ProcessFrame[]; error: StepError | null } {
   const states: Record<string, ProcessState> = Object.fromEntries(b.processes.map((p) => [p.id, p.state]));
@@ -54,7 +54,7 @@ export interface RaceFrame {
 }
 
 /** One thread's steps: read, add, write for each update, inside acquire and release with the lock. */
-export function raceProgram(t: RaceBlueprint["threads"][number], lock: boolean): RaceOp[] {
+function raceProgram(t: RaceBlueprint["threads"][number], lock: boolean): RaceOp[] {
   const one: RaceOp[] = lock ? ["acquire", "read", "add", "write", "release"] : ["read", "add", "write"];
   return Array.from({ length: t.times }, () => one).flat();
 }
@@ -96,7 +96,7 @@ export function runRace(b: RaceBlueprint, lock = b.lock): { frames: RaceFrame[];
 
 // ---------- a ring buffer ----------
 
-export interface RingFrame {
+interface RingFrame {
   slots: (number | null)[];
   head: number;
   count: number;

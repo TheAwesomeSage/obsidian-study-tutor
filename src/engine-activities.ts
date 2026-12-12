@@ -4,7 +4,7 @@
 
 import { addUsage, zeroUsage, type Usage } from "./claude";
 import { Attempt, Outcome, recordAttempt } from "./evidence";
-import { Chat, LearnerState, Mode, Question, Topic, answerText, evidenceOf, objectiveStamp, contentHash, fmList, fmNum, fmStr, formatQuizQuestion, nextPart, words } from "./formats";
+import { Chat, LearnerState, tallyBank, Mode, Question, Topic, answerText, evidenceOf, objectiveStamp, contentHash, fmList, fmNum, fmStr, formatQuizQuestion, nextPart, words } from "./formats";
 import { Decision } from "./policy";
 import { ActivityRecord, CONFIG_PROMPT_VERSION, LESSON_SCHEMA_VERSION, activityKey, configureActivity, providerModel, toResult } from "./configure";
 import { compileStrategyFor, modelFor, modelIdentity } from "./model-provider";
@@ -39,7 +39,7 @@ export async function sourceRefsFor(eng: Engine, dir: string, topic: Topic, n: n
 }
 
 /** The objective an activity for a concept is written for: the card's name and its first bullet. */
-export const conceptObjective = (sk: Topic["subskills"][number]): string =>
+const conceptObjective = (sk: Topic["subskills"][number]): string =>
   `${sk.name}: ${(sk.section.split("\n").find((l) => /^\s*-\s+/.test(l)) ?? "").replace(/^\s*-\s+/, "").replace(/\s*\(\[\[[^\]]+\]\]\)\s*$/, "").trim()}`.replace(/:\s*$/, "");
 
 /** True when saved source references still match the passages an activity would rest on. */
@@ -359,9 +359,7 @@ async function advancePart(eng: Engine, dir: string, chatPath: string, qid: stri
   if (!q?.part) return null;
   const state = await eng.store.loadState(dir, eng.settings().targetLevel);
   if (q.subskill in state.names) {
-    const b = state.bank[q.subskill] ?? (state.bank[q.subskill] = { right: 0, total: 0 });
-    b.total += 1;
-    if (attempt.result === "correct") b.right += 1;
+    tallyBank(state, q.subskill, attempt.result === "correct");
     await eng.store.saveState(dir, state);
   }
   const mode = (fmStr(chat.fm, "mode", "quiz") as Mode) || "quiz";
@@ -393,9 +391,9 @@ async function advancePart(eng: Engine, dir: string, chatPath: string, qid: stri
 }
 
 /** The most blueprints one compile plans. Each is one main-provider call, or two with a repair. */
-export const MAX_COMPILE_BLUEPRINTS = 8;
+const MAX_COMPILE_BLUEPRINTS = 8;
 
-export interface BlueprintPlanning { planned: number; ready: number; failed: number; calls: number; usage: Usage }
+interface BlueprintPlanning { planned: number; ready: number; failed: number; calls: number; usage: Usage }
 
 /**
  * Plans the diagrams and simulations a compiled course marked as worth one, with the main

@@ -29,7 +29,7 @@ import { contentHash } from "./formats";
 export const CONFIG_PROMPT_VERSION = "cfg-3";
 export const LESSON_SCHEMA_VERSION = 1;
 /** One repair attempt after a failed validation, then the record is final. */
-export const MAX_REPAIRS = 1;
+const MAX_REPAIRS = 1;
 
 export interface ActivityTiming {
   /** Wall time for the whole configuration, local model calls and checks included. */
@@ -91,7 +91,7 @@ export function activityKey(p: { conceptId: string; objective: string; kind: Pre
 }
 
 /** Assets a module may use: those carrying one of its tags. */
-export const assetsFor = (d: ModuleDescriptor, assets: AssetDescriptor[]): AssetDescriptor[] => assets.filter((a) => a.tags.some((t) => d.assetTags.includes(t))).slice(0, 8);
+const assetsFor = (d: ModuleDescriptor, assets: AssetDescriptor[]): AssetDescriptor[] => assets.filter((a) => a.tags.some((t) => d.assetTags.includes(t))).slice(0, 8);
 
 /** The schema the local model writes to. Ids are limited to the shortlist. */
 export function outputSchema(d: ModuleDescriptor, assets: AssetDescriptor[]): Schema {
@@ -126,7 +126,7 @@ function generationSchema(d: ModuleDescriptor, assets: AssetDescriptor[]): Schem
 }
 
 /** A compact line per setting for the prompt: name, type, bounds and description. */
-export function describeSettings(schema: JsonObject): string {
+function describeSettings(schema: JsonObject): string {
   const props = (schema.properties ?? {}) as Record<string, Record<string, unknown>>;
   return Object.entries(props)
     .map(([k, p]) => {
@@ -142,7 +142,7 @@ export function describeSettings(schema: JsonObject): string {
     .join("\n");
 }
 
-export const CONFIG_SYSTEM = [
+const CONFIG_SYSTEM = [
   "You configure one existing interactive teaching module for a learner, from an excerpt of their own notes.",
   "Return one JSON object that matches the schema.",
   "- fits: true only if this module can show the idea in the excerpt as written. Otherwise return only fits: false and a short missingOperation. Leave out all lesson fields.",
@@ -160,7 +160,7 @@ const words = (s: string, n: number): string => {
   return w.length <= n ? s.trim() : w.slice(0, n).join(" ") + " …";
 };
 
-export function configPrompt(req: PresentationRequest, d: ModuleDescriptor, assets: AssetDescriptor[]): string {
+function configPrompt(req: PresentationRequest, d: ModuleDescriptor, assets: AssetDescriptor[]): string {
   return [
     `MODULE ${d.id} v${d.version}: ${d.summary ?? `teaches ${d.supportedObjectives.join("; ")}`}`,
     `SETTINGS:\n${describeSettings(d.settingsSchema)}`,
@@ -185,7 +185,7 @@ const BLUEPRINT_FILE = /^\$\.settings\.(files|steps)\[\d+\]\.path$/;
  * lesson's settings. Used instead of the local model's wording when the module provides one,
  * so the question always asks what the module's assessment actually checks.
  */
-export function templateQuestion(d: ModuleDescriptor, assessmentId: string, settings: JsonObject): string | null {
+function templateQuestion(d: ModuleDescriptor, assessmentId: string, settings: JsonObject): string | null {
   const t = d.questionTemplates?.[assessmentId];
   if (!t) return null;
   return t.replace(/\{(\w+)\}/g, (all, k: string) => (k in settings ? (Array.isArray(settings[k]) ? `[${(settings[k] as unknown[]).join(", ")}]` : String(settings[k])) : all));
@@ -197,14 +197,14 @@ const VAGUE = /^(none|n\/?a|nothing|unsupported|not applicable|none of the (abov
  * What the local model said is missing, when it said something usable. A blank, a "none", or
  * the name of something the module already does is replaced by a plain description from code.
  */
-export function missingFrom(text: string, d: ModuleDescriptor | undefined, objective: string, kind: PresentationKind): string {
+function missingFrom(text: string, d: ModuleDescriptor | undefined, objective: string, kind: PresentationKind): string {
   const t = text.trim().replace(/\s+/g, " ");
   const known = new Set(Object.values(((d?.settingsSchema.properties ?? {}) as Record<string, { enum?: unknown[] }>)).flatMap((p) => (Array.isArray(p.enum) ? p.enum.map(String) : [])).map((x) => x.toLowerCase()));
   const usable = t.split(" ").length >= 3 && !VAGUE.test(t) && !known.has(t.toLowerCase()) && !/^none of\b/i.test(t);
   return usable ? t.slice(0, 120) : `a ${kind} of: ${objective.split(":").slice(-1)[0].trim().slice(0, 100)}`;
 }
 
-export interface Checked {
+interface Checked {
   lesson: VisualLesson | null;
   fits: boolean;
   missingOperation: string;
@@ -267,7 +267,7 @@ export function checkConfiguration(text: string, req: PresentationRequest, d: Mo
   return { lesson: errors.length ? null : lesson, fits: true, missingOperation: "", errors };
 }
 
-export interface ConfigureInput {
+interface ConfigureInput {
   request: PresentationRequest;
   conceptId: string;
   /** Modules that matched the request, best first. Only the first is configured. */

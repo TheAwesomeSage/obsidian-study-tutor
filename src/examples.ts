@@ -8,7 +8,7 @@ import signalsTopic from "../assets/examples/signals-systems/topic.md";
 import signalsQuestions from "../assets/examples/signals-systems/questions.md";
 import type { Store } from "./store";
 
-export interface ExampleCourse {
+interface ExampleCourse {
   id: string;
   title: string;
   /** One line for the button's tooltip. */
@@ -39,7 +39,7 @@ export const EXAMPLES: ExampleCourse[] = [
 ];
 
 /** The topic folder an example was saved to, if it is in the vault. */
-export async function exampleDir(store: Store, id: string): Promise<string | null> {
+async function exampleDir(store: Store, id: string): Promise<string | null> {
   for (const t of await store.listTopics()) {
     if ((await store.loadTopic(t.dir).catch(() => null))?.fm.example === id) return t.dir;
   }

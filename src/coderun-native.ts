@@ -21,7 +21,7 @@ const WIN = process.platform === "win32";
 const COMPILE_MS = 60000;
 const PROBE_MS = 30000;
 
-export interface ProcResult {
+interface ProcResult {
   code: number | null;
   signal: string | null;
   stdout: string;
@@ -69,7 +69,7 @@ function killTree(child: ChildProcess): void {
 }
 
 /** Runs one process with stdin piped, output capped and a wall-clock limit. Never throws. */
-export function runProcess(file: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; stdin?: string; timeoutMs: number; maxOut: number; maxErr: number; signal?: AbortSignal; killOnOverflow?: boolean }): Promise<ProcResult> {
+function runProcess(file: string, args: string[], o: { cwd: string; env: NodeJS.ProcessEnv; stdin?: string; timeoutMs: number; maxOut: number; maxErr: number; signal?: AbortSignal; killOnOverflow?: boolean }): Promise<ProcResult> {
   return new Promise((resolve) => {
     const started = Date.now();
     const out: Buffer[] = [], err: Buffer[] = [];
@@ -136,7 +136,7 @@ export function runProcess(file: string, args: string[], o: { cwd: string; env: 
 }
 
 /** Finds a program on PATH, as the shell would. */
-export function which(name: string, envPath = process.env.PATH ?? process.env.Path ?? ""): string | null {
+function which(name: string, envPath = process.env.PATH ?? process.env.Path ?? ""): string | null {
   const exts = WIN && !path.extname(name) ? [".exe", ".com", ""] : [""];
   for (const dir of envPath.split(path.delimiter)) {
     if (!dir) continue;
@@ -152,7 +152,7 @@ export function which(name: string, envPath = process.env.PATH ?? process.env.Pa
   return null;
 }
 
-export interface Toolchain {
+interface Toolchain {
   /** Full path of the compiler driver. */
   path: string;
   /** Its name, such as "g++" or "clang". */
@@ -165,7 +165,7 @@ export interface Toolchain {
 }
 
 /** Asks a compiler for its version. Null when it is not one, or does not start. */
-export async function inspectCompiler(file: string): Promise<Toolchain | null> {
+async function inspectCompiler(file: string): Promise<Toolchain | null> {
   const r = await runProcess(file, ["--version"], { cwd: os.tmpdir(), env: process.env, timeoutMs: 15000, maxOut: 8192, maxErr: 8192 });
   if (r.code !== 0 || r.spawnError) return null;
   const first = (r.stdout || r.stderr).split(/\r?\n/)[0] ?? "";
@@ -177,7 +177,7 @@ export async function inspectCompiler(file: string): Promise<Toolchain | null> {
 }
 
 /** The compilers tried for a language, in order, after any configured path. */
-export const COMPILERS: Record<"cpp" | "c", string[]> = { cpp: ["g++", "clang++", "c++"], c: ["gcc", "clang", "cc"] };
+const COMPILERS: Record<"cpp" | "c", string[]> = { cpp: ["g++", "clang++", "c++"], c: ["gcc", "clang", "cc"] };
 
 interface Probe {
   /** -fsanitize=address,undefined builds and runs. */

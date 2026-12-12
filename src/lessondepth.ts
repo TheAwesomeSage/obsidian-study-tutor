@@ -12,10 +12,10 @@ import type { Intent } from "./session";
 import type { CoursePackage } from "./coursepkg";
 import type { Objective, Subskill } from "./formats";
 
-export type Availability = "available" | "missing" | "unknown";
+type Availability = "available" | "missing" | "unknown";
 
 /** One objective the concept serves, and what the course has for it. */
-export interface ObjectiveCoverage {
+interface ObjectiveCoverage {
   /** Stable objective id. */
   id: string;
   text: string;
@@ -55,7 +55,7 @@ export interface Depth {
 }
 
 /** The learner asks for more than the card gives: why, a proof, a derivation, more depth. */
-export const DEEPER = /\b(why (does|is|do|did|would|should|can)|how come|prove|proof|derive|derivation|in (more )?(depth|detail)|more detail|go deeper|explain (it |this |that )?(further|more|properly|in full)|where does (this|that|it) come from|intuition (behind|for))\b/i;
+const DEEPER = /\b(why (does|is|do|did|would|should|can)|how come|prove|proof|derive|derivation|in (more )?(depth|detail)|more detail|go deeper|explain (it |this |that )?(further|more|properly|in full)|where does (this|that|it) come from|intuition (behind|for))\b/i;
 
 const ROUTINE: Depth = { level: "card", sources: false, sourceWords: 160, reason: "a routine step: the topic card is enough" };
 

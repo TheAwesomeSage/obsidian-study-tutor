@@ -29,11 +29,11 @@ export interface ToolResult<O = unknown> {
   cancelled: boolean;
 }
 
-export interface ToolContext {
+interface ToolContext {
   signal?: AbortSignal;
 }
 
-export interface Tool<I, O> {
+interface Tool<I, O> {
   name: string;
   description: string;
   kind: ToolKind;

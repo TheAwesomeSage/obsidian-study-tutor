@@ -2,7 +2,7 @@ import type { CodeLanguage, CodeRunReport, CodeRunner, CodeTraceStep } from "./c
 import type { CodeWalkthrough } from "./codewalkthrough";
 import { ART } from "./visuals/art";
 
-export interface CodeWorkspaceOptions {
+interface CodeWorkspaceOptions {
   source: string; language: CodeLanguage; runner?: CodeRunner;
   plan(source: string, language: CodeLanguage, stdin: string, onSpawn: (kill: () => void) => void): Promise<CodeWalkthrough>;
   onHelp?(): Promise<void>;

@@ -9,7 +9,7 @@ import { Notice, setIcon } from "obsidian";
 import { addUsage } from "./claude";
 import { Material, TurnResult, PresentationOutcome } from "./engine";
 import { Attempt, gradingLabel } from "./evidence";
-import { Mode, fmStr } from "./formats";
+import { type Chat, Mode, fmStr } from "./formats";
 import { ACTION_LABEL, Action, POLICY_VERSION } from "./policy";
 import { bktTrace, brierComparison, comparisonLine, mcqOptions, shadowLine } from "./bkt";
 import { SessionRecord, openQuestion, sessionFor } from "./session";
@@ -23,7 +23,6 @@ import { coverageOf, coverageSummary } from "./coverage";
 import { codeRunSummary, codeTestRows } from "./codequestions";
 import { expansionLine } from "./expansion";
 import { ConfidencePicker, confidenceLabel, DEFAULT_CONFIDENCE } from "./confidence";
-export { CONFIDENCE_LEVELS, confidenceLabel } from "./confidence";
 import { activityContext, calibrationCue, type ActivityContext } from "./learning-context";
 import type { Screen, TutorView } from "./view";
 import { chooseAttachment } from "./attachments";
@@ -822,27 +821,40 @@ export class StudyScreen implements Screen {
     try {
       const attached = await this.attachedNote();
       const turn = v.plugin.engine.askTurn(chatPath, text, { attached, onSpawn: (kill) => (this.kill = kill) });
-      if (text) {
-        v.chat.messages.push({ role: "you", text });
-        if (this.el) this.input.value = "";
-        delete v.plugin.data.drafts[chatPath];
-      }
-      this.sync();
+      this.showSent(v.chat, chatPath, text);
       const r = await turn;
       if (attached) this.lastAttachments.set(chatPath, attached);
       this.attachment = undefined;
       v.sessionUsage = addUsage(v.sessionUsage, r.usage);
       if (v.chatPath === chatPath) await v.openChat(chatPath);
     } catch (e) {
-      this.error = (e as Error).message || String(e);
-      this.stopped = this.error === "Stopped.";
+      this.failed(e);
       if (v.chatPath === chatPath) await this.restoreUnsent(chatPath, text);
     } finally {
-      this.busy = false;
-      this.kill = null;
-      this.sync();
-      if (this.el && !this.error) this.input.focus();
+      this.endTurn();
     }
+  }
+
+  /** Shows the learner's message at once, while the turn runs, and clears the box and its saved draft. */
+  private showSent(chat: Chat, chatPath: string, text: string): void {
+    if (text) {
+      chat.messages.push({ role: "you", text });
+      if (this.el) this.input.value = "";
+      delete this.view.plugin.data.drafts[chatPath];
+    }
+    this.sync();
+  }
+
+  private failed(e: unknown): void {
+    this.error = (e as Error).message || String(e);
+    this.stopped = this.error === "Stopped.";
+  }
+
+  private endTurn(): void {
+    this.busy = false;
+    this.kill = null;
+    this.sync();
+    if (this.el && !this.error) this.input.focus();
   }
 
   /** After a failed turn: reloads the chat and, if the message never reached the file, gives it back to the learner instead of losing it. */
@@ -887,12 +899,7 @@ export class StudyScreen implements Screen {
       if (!chatPath || !v.chat) throw new Error("The chat could not be created.");
       // Start the turn first: it decides its path from the chat as it stood before this message.
       const turn = v.plugin.engine.study(dir, chatPath, text, { attached, confidence: this.confidence, activityContext: this.visualContext?.chatPath === chatPath ? this.visualContext.value : undefined, onSpawn: (kill) => (this.kill = kill) });
-      if (text) {
-        v.chat.messages.push({ role: "you", text });
-        if (this.el) this.input.value = "";
-        delete v.plugin.data.drafts[chatPath];
-      }
-      this.sync();
+      this.showSent(v.chat, chatPath, text);
       const r = await turn;
       if (attached) this.lastAttachments.set(chatPath, attached);
       this.attachment = undefined;
@@ -913,15 +920,11 @@ export class StudyScreen implements Screen {
         }
       }
     } catch (e) {
-      this.error = (e as Error).message || String(e);
-      this.stopped = this.error === "Stopped.";
+      this.failed(e);
       // The confidence you set is kept, so a retry sends the same answer with the same confidence.
       if (chatPath && v.dir === dir) await this.restoreUnsent(chatPath, text);
     } finally {
-      this.busy = false;
-      this.kill = null;
-      this.sync();
-      if (this.el && !this.error) this.input.focus();
+      this.endTurn();
     }
   }
 }

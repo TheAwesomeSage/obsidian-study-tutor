@@ -53,7 +53,7 @@ export const PROJECTILE: ModuleDescriptor = {
   assetTags: ["projectile"],
 };
 
-export const FUNCTION_PLOT: ModuleDescriptor = {
+const FUNCTION_PLOT: ModuleDescriptor = {
   id: "fixture-function-plot",
   version: "0.0.0-fixture",
   supportedObjectives: ["function graph", "tangent line", "gradient of a curve"],

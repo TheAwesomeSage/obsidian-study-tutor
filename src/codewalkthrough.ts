@@ -19,7 +19,7 @@ export interface CodeWalkthrough {
 const text = (maxLength: number): Schema => ({ type: "string", maxLength });
 const object = (properties: Record<string, Schema>): Schema => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
 const array = (items: Schema, maxItems: number, minItems = 0): Schema => ({ type: "array", items, maxItems, minItems });
-export const WALKTHROUGH_SCHEMA: Schema = object({
+const WALKTHROUGH_SCHEMA: Schema = object({
   title: text(100), overview: text(1200), compilation: array(text(400), 8),
   blocks: array(object({ id: text(24), line: { type: "integer", minimum: 1 }, label: text(140), next: array(text(24), 4) }), 40, 1),
   steps: array(object({ line: { type: "integer", minimum: 1 }, explanation: text(500), variables: array(object({ name: text(80), value: text(240) }), 20), output: text(2000) }), 120, 1),

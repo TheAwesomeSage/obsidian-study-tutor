@@ -15,7 +15,7 @@ import { TurnEvent, UsageEvent, relativeTo } from "./usage-log";
 /** Bumped when a field changes meaning or is removed. Adding a field does not bump it. */
 export const TRAINING_SCHEMA = 1;
 
-export interface TopicInput {
+interface TopicInput {
   /** Topic folder, relative to the Study Tutor root. */
   topic: string;
   title: string;
@@ -29,13 +29,13 @@ export interface TopicInput {
   placements: { chat: string; mode: string; asked: unknown; obs: unknown; selfRatings: unknown; estimate: unknown }[];
 }
 
-export interface TrainingInput {
+interface TrainingInput {
   topics: TopicInput[];
   usage: UsageEvent[];
   exportedAt: string;
 }
 
-export interface Observation {
+interface Observation {
   t: string;
   topic: string;
   concept: string;
@@ -72,7 +72,7 @@ export interface Observation {
   priorCorrect: number;
 }
 
-export interface LearningEvent {
+interface LearningEvent {
   t: string;
   topic: string;
   concept: string;
@@ -82,7 +82,7 @@ export interface LearningEvent {
   source: "usage" | "state";
 }
 
-export interface TrainingSet {
+interface TrainingSet {
   schema: "study-tutor-training";
   version: typeof TRAINING_SCHEMA;
   exportedAt: string;

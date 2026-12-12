@@ -5,13 +5,13 @@ import { Attempt, skillEvidence } from "./evidence";
 import { baseQuestionId } from "./families";
 import { LearnerState, Question } from "./formats";
 
-export const PROBE_MAX = 6;
-export const PROBE_INTERVAL_DAYS = 14;
-export const PROBE_EXAM_DAYS = 7;
+const PROBE_MAX = 6;
+const PROBE_INTERVAL_DAYS = 14;
+const PROBE_EXAM_DAYS = 7;
 /** The fewest probe answers worth showing as a result. */
 export const PROBE_MIN_SHOWN = 3;
-export const PROBE_ELIGIBLE_LEVEL = 3;
-export const NOT_TRANSFERRING_LEVEL = 4;
+const PROBE_ELIGIBLE_LEVEL = 3;
+const NOT_TRANSFERRING_LEVEL = 4;
 
 /** The subskill number a concept has now, or undefined when a recompile retired it. */
 const subskillOf = (s: LearnerState, concept: string | undefined): number | undefined => {

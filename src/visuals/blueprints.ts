@@ -20,11 +20,11 @@ import { neutraliseRemote } from "../safemd";
 import type { ValidationError } from "./contracts";
 import { runDescriptors, runProcesses, runRace } from "./systems";
 
-export type BlueprintCheck<T> = { valid: true; blueprint: T } | { valid: false; errors: ValidationError[] };
+type BlueprintCheck<T> = { valid: true; blueprint: T } | { valid: false; errors: ValidationError[] };
 
 // ---------- static diagrams ----------
 
-export const DIAGRAM_LAYOUTS = ["state-machine", "slots", "ring", "pointer-tables"] as const;
+const DIAGRAM_LAYOUTS = ["state-machine", "slots", "ring", "pointer-tables"] as const;
 export type DiagramLayout = (typeof DIAGRAM_LAYOUTS)[number];
 export interface DiagramGroup { id: string; label: string }
 /** A state, a slot (in index order) or a table row (in its group). */
@@ -44,7 +44,7 @@ export interface DiagramBlueprint {
   start: string;
   path: string[];
 }
-export const DIAGRAM_LIMITS = { nodes: 24, edges: 24, groups: 4, rowsPerGroup: 8, markers: 6, highlights: 12, path: 8, title: 80, label: 24, note: 40, id: 16 } as const;
+const DIAGRAM_LIMITS = { nodes: 24, edges: 24, groups: 4, rowsPerGroup: 8, markers: 6, highlights: 12, path: 8, title: 80, label: 24, note: 40, id: 16 } as const;
 
 // ---------- simulations ----------
 
@@ -97,8 +97,8 @@ export interface DescriptorBlueprint {
 }
 export type SimulationBlueprint = ProcessBlueprint | RaceBlueprint | RingBlueprint | DescriptorBlueprint;
 export type SimulationModel = SimulationBlueprint["model"];
-export const SIMULATION_MODELS: SimulationModel[] = ["process-states", "race", "ring-buffer", "descriptor-tables"];
-export const SIMULATION_LIMITS = { processes: 4, processSteps: 20, raceSchedule: 30, raceTimes: 3, raceDelta: 9, ringCapacity: 12, ringSteps: 24, files: 4, startPids: 2, descriptorSteps: 16, maxPids: 4, firstFd: 3, lastFd: 15 } as const;
+const SIMULATION_MODELS: SimulationModel[] = ["process-states", "race", "ring-buffer", "descriptor-tables"];
+const SIMULATION_LIMITS = { processes: 4, processSteps: 20, raceSchedule: 30, raceTimes: 3, raceDelta: 9, ringCapacity: 12, ringSteps: 24, files: 4, startPids: 2, descriptorSteps: 16, maxPids: 4, firstFd: 3, lastFd: 15 } as const;
 
 // ---------- schemas (the subset src/jsonschema.ts checks and Ollama's converter accepts) ----------
 
@@ -190,7 +190,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 // ---------- diagram validation and the path walk ----------
 
 /** The edges a learner follows: explicit for state machines and tables, next/prev by index for slots and rings. */
-export function diagramEdges(b: DiagramBlueprint): DiagramEdge[] {
+function diagramEdges(b: DiagramBlueprint): DiagramEdge[] {
   if (b.layout === "state-machine" || b.layout === "pointer-tables") return b.edges;
   const n = b.nodes.length;
   const out: DiagramEdge[] = [];

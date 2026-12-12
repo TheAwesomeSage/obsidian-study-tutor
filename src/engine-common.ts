@@ -2,13 +2,13 @@
 // small helpers that read a chat, and the rules that move a level or pick a question. No
 // Obsidian imports.
 
-import { Usage } from "./claude";
+import { Usage, zeroUsage } from "./claude";
 import { calibrationReview } from "./learning-context";
 import { daysBetween as dayGap } from "./dates";
 import type { ModelProviderSettings } from "./model-provider";
 import { Attempt, Grading, TASK_TYPES, TaskType } from "./evidence";
-import { Chat, Frontmatter, LearnerState, Mode, Question, SourceMode, Topic, fmStr, laterPart, mastery, setLevel, words } from "./formats";
-import { ACTION_LABEL, Action, Decision, PolicyWeights, PrereqCheck } from "./policy";
+import { Chat, Frontmatter, LearnerState, Mode, Question, SourceMode, fmStr, laterPart, mastery, setLevel, words } from "./formats";
+import { Decision, PolicyWeights, PrereqCheck } from "./policy";
 import { ActivityRecord } from "./configure";
 import { type CompileMetrics, type ExpansionRequest as CompileExpansionRequest } from "./compiler";
 import type { ResearchLimits } from "./compile-research";
@@ -31,7 +31,7 @@ export const GRADE_REASONING_SCHEMA = { ...GRADE_SCHEMA, properties: { ...GRADE_
 /** A registry with no modules, for code decisions when the host has none. */
 export const NO_MODULES: ModuleRegistry = { listModuleDescriptors: () => [], validateLesson: () => ({ ok: false, errors: ["no modules are installed"] }), assessLesson: () => ({ correct: null, score: null, feedback: "", status: "invalid", detail: {} }), listAssets: () => [], catalogVersion: () => "none", createVariant: () => null };
 
-export const PREREQ_RESULTS: PrereqCheck[] = ["asked", "correct", "partial", "incorrect", "skipped", "ungraded", "taught"];
+const PREREQ_RESULTS: PrereqCheck[] = ["asked", "correct", "partial", "incorrect", "skipped", "ungraded", "taught"];
 
 /** Outside prerequisite checks this chat has made, by prerequisite id. */
 export function prereqChecks(chat: Chat): Record<string, PrereqCheck> {
@@ -152,6 +152,28 @@ export interface TurnResult {
   expansion?: ExpansionRecord;
   /** Requests about misconceptions or material that could not be honoured, for Details. */
   notes?: string[];
+}
+
+/** The learner's answer this turn: what they sent, or their last message when they sent nothing (a retry). */
+export function answerFrom(chat: Chat, text: string): string {
+  const last = chat.messages[chat.messages.length - 1];
+  return text || (last?.role === "you" ? last.text : "");
+}
+
+/** Adds the learner's message with the confidence they gave, so a failed turn that is retried keeps both. Saving is left to the caller. */
+export function hearAnswer(chat: Chat, text: string, opts: TurnOpts, now?: string): void {
+  chat.messages.push({ role: "you", text });
+  chat.fm.pending_confidence = typeof opts.confidence === "number" ? opts.confidence : "";
+  if (now) chat.fm.answered_at = now;
+}
+
+/** A reply the plugin writes itself, with no model call: added to the chat and saved. */
+export function localSay(store: { saveChat(path: string, chat: Chat): Promise<unknown> }, chatPath: string, chat: Chat, state: LearnerState) {
+  return async (reply: string, extra: Partial<TurnResult> = {}): Promise<TurnResult> => {
+    chat.messages.push({ role: "tutor", text: reply });
+    await store.saveChat(chatPath, chat);
+    return { reply, changes: [], state, usage: zeroUsage(), local: true, ...extra };
+  };
 }
 
 export interface TurnOpts {
@@ -345,5 +367,3 @@ export function batchMaterial(material: Material[], size: number): string[] {
   return batches;
 }
 
-export { ACTION_LABEL };
-export type { Action, Topic };

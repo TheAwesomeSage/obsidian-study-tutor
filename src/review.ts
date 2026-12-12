@@ -7,7 +7,7 @@ import { Notice } from "obsidian";
 import { addUsage, usageLine } from "./claude";
 import { applyAttempt } from "./engine";
 import { Attempt, Grading, recordAttempt } from "./evidence";
-import { Grade, LearnerState, Question, objectiveStamp, answerText, differentNumbers, mcqLetter, reviewQueue, sameShortAnswer, schedule } from "./formats";
+import { Grade, LearnerState, tallyBank, Question, objectiveStamp, answerText, differentNumbers, mcqLetter, reviewQueue, sameShortAnswer, schedule } from "./formats";
 import { MixItem, lastReview, secondsPerItem, timedMix, tutorSchedules } from "./scheduler";
 import type { Screen, TutorView } from "./view";
 import { button, chip, emptyState, progressBar } from "./ui";
@@ -135,11 +135,7 @@ export class ReviewScreen implements Screen {
       s.newCount += 1;
     }
     if (!this.requeued.has(key)) {
-      const b = s.bank[q.subskill] ?? (s.bank[q.subskill] = { right: 0, total: 0 });
-      if (q.subskill in s.names) {
-        b.total += 1;
-        if (grade === "good" || grade === "easy") b.right += 1;
-      }
+      tallyBank(s, q.subskill, grade === "good" || grade === "easy");
     }
     // A self-rating schedules the card and nothing more. A marked answer is evidence.
     const changes = applyAttempt(s, attempt);

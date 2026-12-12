@@ -448,7 +448,7 @@ function serveBundle(files, what) {
 `;
 
 /** Source of the Web Worker. Kept as text so it ships inside main.js. */
-export const WORKER_SOURCE = `
+const WORKER_SOURCE = `
 ${PYODIDE_WORKER_PRELUDE}
 const CDN = ${JSON.stringify(PYODIDE_INDEX)};
 const PYTHON = ${JSON.stringify(PYTHON)};

@@ -23,7 +23,7 @@ import { presentActivity } from "./visuals/obsidian";
 
 export const VIEW_TYPE = "study-tutor-view";
 
-export type ScreenName = "home" | "topic" | "study" | "review" | "graph";
+type ScreenName = "home" | "topic" | "study" | "review" | "graph";
 
 /** A screen builds its DOM in `mount` and is told when the shared data changed. It keeps its own state between visits. */
 export interface Screen {

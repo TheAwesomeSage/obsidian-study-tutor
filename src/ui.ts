@@ -30,7 +30,7 @@ export function confirmAction(app: App, o: { title: string; text: string; confir
   });
 }
 
-export interface ModeInfo {
+interface ModeInfo {
   mode: Mode;
   label: string;
   who: string;
@@ -49,7 +49,7 @@ export const MODE_INFO: ModeInfo[] = [
 ];
 export const modeInfo = (m: Mode): ModeInfo => MODE_INFO.find((p) => p.mode === m) ?? MODE_INFO[0];
 
-export type Tone = "primary" | "secondary" | "ghost" | "danger";
+type Tone = "primary" | "secondary" | "ghost" | "danger";
 
 /** A button with one of three weights. Primary is the one action a screen most wants taken. */
 export function button(parent: HTMLElement, o: { label: string; icon?: string; tone?: Tone; title?: string; onClick?: (e: MouseEvent) => void; cls?: string }): HTMLButtonElement {

@@ -32,7 +32,7 @@ export interface LocalReply {
   timing: LocalTiming;
 }
 
-export type LocalErrorKind = "unreachable" | "model-missing" | "timeout" | "http" | "bad-response" | "not-local";
+type LocalErrorKind = "unreachable" | "model-missing" | "timeout" | "http" | "bad-response" | "not-local";
 
 export class LocalModelError extends Error {
   constructor(public kind: LocalErrorKind, message: string) {
@@ -89,7 +89,7 @@ export interface LocalEmbeddingModel {
   embed(input: string[], o: {signal?: AbortSignal; timeoutMs: number}): Promise<LocalEmbeddings>;
 }
 
-export type Transport = (method: "GET" | "POST", url: string, body: string | null, timeoutMs: number, signal?: AbortSignal) => Promise<{ status: number; body: string }>;
+type Transport = (method: "GET" | "POST", url: string, body: string | null, timeoutMs: number, signal?: AbortSignal) => Promise<{ status: number; body: string }>;
 
 /**
  * True for the names Ollama gives its cloud models: a tag of "cloud" or ending in "-cloud", as in

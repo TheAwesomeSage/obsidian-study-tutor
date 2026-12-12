@@ -11,7 +11,7 @@ const runtimes = new WeakMap<App, string>();
 export function configureVisualRuntime(app: App, directory: string): void { runtimes.set(app, directory); }
 
 /** No generator is called here. Backend gates pass already stored lesson data to this entry. */
-export class ActivityModal extends Modal {
+class ActivityModal extends Modal {
   private player:PlayerHandle|null=null;
   private closed=false;
   constructor(app:App,private lesson:unknown,private options:PlayerOptions){super(app);}

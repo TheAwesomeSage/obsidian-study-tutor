@@ -63,7 +63,7 @@ function loads(text: string, at: number): boolean {
 }
 
 /** Whether a Markdown link destination is anything but a file in the vault. */
-export function isRemote(dest: string): boolean {
+function isRemote(dest: string): boolean {
   // Markdown removes a backslash before punctuation, and a browser ignores leading control
   // characters, so "https\://host" and "\x01https://host" are still addresses.
   const d = dest

@@ -11,7 +11,7 @@ import type { LearnerState, Question, Topic } from "./formats";
 import { terms } from "./presentation";
 
 /** One thing a subskill asks the learner to know: an objective it teaches, or a claim on its card. */
-export interface Idea {
+interface Idea {
   id: string;
   text: string;
 }
@@ -29,7 +29,7 @@ export interface IdeaStatus extends Idea {
 }
 
 /** An idea needs this many unaided right answers to count as secured. */
-export const SECURED_AFTER = 2;
+const SECURED_AFTER = 2;
 
 const BLOCK_KEYS = /^\s*(?:misconceptions|worked example)\s*:/i;
 const LINE_KEYS = /^\s*(?:objectives|prerequisites|relations|visual)\s*:/i;
@@ -105,10 +105,10 @@ export function coverageSummary(status: IdeaStatus[]): { total: number; asked: n
 // ---------- build on the last question, or move on ----------
 
 /** Confidence (0 to 1) at or below this counts as unsure; at or above, as sure. */
-export const UNSURE = 0.5;
-export const SURE = 0.8;
+const UNSURE = 0.5;
+const SURE = 0.8;
 /** An answer this many times slower than the learner's usual counts as slow. */
-export const SLOW_FACTOR = 2;
+const SLOW_FACTOR = 2;
 /** At most this many follow-ups on one idea in a row, so a shaky idea never traps the session. */
 export const MAX_BUILDS = 2;
 
@@ -121,7 +121,7 @@ export interface Move {
 }
 
 /** What is known about the last answer. */
-export interface MoveInput {
+interface MoveInput {
   attempt: Pick<Attempt, "result" | "confidence" | "assisted" | "answerExposed" | "seconds">;
   /** Whether the question could be matched to one of the subskill's ideas. Without that there is nothing to build on. */
   idea: IdeaStatus | null;

@@ -1,7 +1,6 @@
 // Backend adapter over the authoritative v1 visual contract.
 import type { PresentationKind, JsonObject, VisualLesson, ValidationError, ModuleDescriptor } from "./visuals/contracts";
-export type { PresentationKind, JsonObject, SourceRef, PresentationRequest, VisualLesson, ValidationError, GenerationResult, ModuleDescriptor } from "./visuals/contracts";
-export type { Json as JsonValue } from "./visuals/contracts";
+export type { PresentationKind, JsonObject, SourceRef, PresentationRequest, VisualLesson, GenerationResult, ModuleDescriptor } from "./visuals/contracts";
 export const PRESENTATION_KINDS: PresentationKind[] = ["text", "worked-example", "diagram", "simulation", "game", "external"];
 /** Kinds a module renders. The others are written by the tutor in the reply. */
 export const INTERACTIVE_KINDS: PresentationKind[] = ["diagram", "simulation", "game", "external"];

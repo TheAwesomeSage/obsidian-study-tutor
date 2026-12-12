@@ -16,8 +16,8 @@ export interface SemanticSelection {
 export interface PassageSelector {
   select(query: string, candidates: SemanticCandidate[]): Promise<SemanticSelection>;
 }
-export const SEMANTIC_LIMIT = 8;
-export const SEMANTIC_TIMEOUT_MS = 4000;
+const SEMANTIC_LIMIT = 8;
+const SEMANTIC_TIMEOUT_MS = 4000;
 
 export class LocalPassageSelector implements PassageSelector {
   private cache = new Map<string, string[]>();

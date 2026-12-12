@@ -63,7 +63,7 @@ export function terms(text: string): Set<string> {
   return out;
 }
 
-export interface ModuleMatch {
+interface ModuleMatch {
   descriptor: ModuleDescriptor;
   /** The supported objective that matched. */
   phrase: string;
@@ -75,7 +75,7 @@ export interface ModuleMatch {
  * yet, so an external-activity module (an id or objective naming PhET or "external") renders
  * "external", and any other module diagrams, simulations and games.
  */
-export const moduleKinds = (d: ModuleDescriptor): PresentationKind[] => {
+const moduleKinds = (d: ModuleDescriptor): PresentationKind[] => {
   if (d.kinds?.length) return d.kinds.filter((k) => PRESENTATION_KINDS.includes(k));
   if (/phet|external/i.test(`${d.id} ${d.supportedObjectives.join(" ")}`)) return ["external"];
   return ["diagram", "simulation", "game"];

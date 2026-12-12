@@ -32,7 +32,7 @@ export type MarkRule =
   | "assumptions-unassessed"
   | "negative-without-basis";
 
-export const MARK_RULES: MarkRule[] = ["uncheckable", "result-conflict", "overall-contradicts-result", "result-partial", "result-unclear", "method-flawed", "method-missing", "method-unassessed", "assumptions-wrong", "assumptions-unstated", "assumptions-unassessed", "negative-without-basis"];
+const MARK_RULES: MarkRule[] = ["uncheckable", "result-conflict", "overall-contradicts-result", "result-partial", "result-unclear", "method-flawed", "method-missing", "method-unassessed", "assumptions-wrong", "assumptions-unstated", "assumptions-unassessed", "negative-without-basis"];
 
 /** How a mark was normalised. Absent on attempts whose mark needed no breakdown (exact, multiple choice, older ones). */
 export interface MarkBasis {
@@ -51,14 +51,14 @@ export interface MarkBasis {
   requires: Dimension[];
 }
 
-export interface MarkInput {
+interface MarkInput {
   proposed: Outcome;
   reasoning: ReasoningAssessment | null | undefined;
   /** The rubric the answer was marked against, when there is one. Its points say which dimensions are required. */
   rubric?: string;
 }
 
-export interface NormalisedMark {
+interface NormalisedMark {
   result: Outcome;
   basis: MarkBasis;
   /** One sentence for the learner when the mark was changed. Empty when it stood. */
@@ -66,7 +66,7 @@ export interface NormalisedMark {
 }
 
 /** The dimensions a rubric checks, in a fixed order. */
-export function requiredDimensions(rubric: string | undefined): Dimension[] {
+function requiredDimensions(rubric: string | undefined): Dimension[] {
   if (!rubric?.trim()) return [];
   const found = new Set(rubricDimensions(rubric).map((d) => d.dimension));
   return (["result", "method", "assumptions"] as Dimension[]).filter((d) => found.has(d));

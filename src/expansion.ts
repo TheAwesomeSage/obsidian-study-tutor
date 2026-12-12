@@ -122,7 +122,7 @@ export function readResult(raw: unknown, req: ExpansionRequest): ExpansionResult
 }
 
 /** What a result leaves uncovered, one phrase each. */
-export function uncovered(r: ExpansionResult): string[] {
+function uncovered(r: ExpansionResult): string[] {
   return r.coverage.filter((c) => c.status !== "covered").map((c) => `${c.objectiveId || "an objective"}${c.text ? ` (${c.text})` : ""}${c.status === "partial" ? ": only partly" : ": not covered"}`);
 }
 

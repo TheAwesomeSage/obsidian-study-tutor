@@ -5,11 +5,10 @@
 // estimate. Part of the engine (see engine.ts): each function takes the engine it works for, and the
 // engine has a method of the same name. No Obsidian imports.
 
-import { zeroUsage } from "./claude";
 import { modelFor } from "./model-provider";
 import { type Chat, type Frontmatter, fmStr, givesUp, textHash } from "./formats";
 import { neutraliseRemote } from "./safemd";
-import type { TurnOpts, TurnResult } from "./engine-common";
+import { localSay, type TurnOpts, type TurnResult } from "./engine-common";
 import type { Engine } from "./engine";
 
 export type Verdict = "met" | "partly" | "no";
@@ -126,11 +125,7 @@ export async function assessTurn(eng: Engine, dir: string, chatPath: string, mes
   const state = await eng.store.loadState(dir, s.targetLevel);
   const text = message.trim();
   const last = chat.messages[chat.messages.length - 1];
-  const say = async (reply: string, usage = zeroUsage(), local = true): Promise<TurnResult> => {
-    chat.messages.push({ role: "tutor", text: reply });
-    await eng.store.saveChat(chatPath, chat);
-    return { reply, changes: [], state, usage, local };
-  };
+  const say = localSay(eng.store, chatPath, chat, state);
   const heard = () => { if (text) chat.messages.push({ role: "you", text }); };
 
   if (fmStr(chat.fm, "assess_done")) {
@@ -170,5 +165,5 @@ export async function assessTurn(eng: Engine, dir: string, chatPath: string, mes
   await eng.store.appendAssessment(dir, record);
   chat.fm.assess_done = eng.today();
   const rows = v.criteria.map((c) => `- **${c.verdict === "met" ? "Met" : c.verdict === "partly" ? "Partly" : "Not yet"}**: ${c.criterion}${c.evidence ? ` (${c.evidence})` : ""}`).join("\n");
-  return say(inert(`**Outcome check marked:** ${assessmentLine(v)}.\n\n${rows}${v.summary ? `\n\n${v.summary}` : ""}\n\nMarked by a separate assessor that saw only the task and your answer. This is recorded apart from practice, and levels are unchanged.`), res.usage, false);
+  return say(inert(`**Outcome check marked:** ${assessmentLine(v)}.\n\n${rows}${v.summary ? `\n\n${v.summary}` : ""}\n\nMarked by a separate assessor that saw only the task and your answer. This is recorded apart from practice, and levels are unchanged.`), { usage: res.usage, local: false });
 }
