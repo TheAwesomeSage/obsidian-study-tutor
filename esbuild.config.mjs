@@ -4,7 +4,7 @@ import fs, { cpSync, mkdirSync } from "node:fs";
 
 const mode = process.argv[2] ?? "dev";
 const external = ["obsidian", "electron", ...builtinModules, ...builtinModules.map((m) => `node:${m}`)];
-const common = { bundle: true, format: "cjs", target: "es2020", loader: { ".md": "text", ".png": "dataurl" }, external, logLevel: "info" };
+const common = { bundle: true, format: "cjs", target: "es2020", loader: { ".md": "text", ".py": "text", ".png": "dataurl" }, external, logLevel: "info" };
 
 if (mode === "test") {
   const t = { ...common, platform: "node", outdir: "tests/out", outExtension: { ".js": ".cjs" } };

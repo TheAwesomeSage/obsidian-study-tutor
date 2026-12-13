@@ -1,0 +1,15 @@
+{
+  "id": "sim-dp", "version": "1.0.0", "kit": "code", "section": "code", "title": "Dynamic programming tables",
+  "teaches": ["Breaking a problem into overlapping subproblems", "Longest common subsequence", "Edit (Levenshtein) distance"],
+  "summary": "fills a dynamic programming table cell by cell for the longest common subsequence or the edit distance of two short uppercase words, explaining each cell",
+  "params": {
+    "problem": { "type": "enum", "values": ["lcs", "edit-distance"], "default": "lcs", "label": "Problem" },
+    "first": { "type": "word", "minLength": 1, "maxLength": 8, "default": "ABCBDAB", "label": "First word (A-Z)" },
+    "second": { "type": "word", "minLength": 1, "maxLength": 8, "default": "BDCABA", "label": "Second word (A-Z)" }
+  },
+  "observables": ["table"],
+  "assessments": {
+    "answer": { "ask": "Predict the {problem} of {first} and {second}.", "unit": "", "tolerance": 0 }
+  },
+  "export": ["python"]
+}

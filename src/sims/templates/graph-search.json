@@ -2,20 +2,123 @@
   "id": "sim-graph-search",
   "version": "1.0.0",
   "kit": "code",
+  "section": "code",
   "title": "Graph search",
-  "teaches": ["Breadth-first search with a queue", "Depth-first search with a stack", "Dijkstra's shortest paths with a priority queue"],
+  "teaches": [
+    "Breadth-first search with a queue",
+    "Depth-first search with a stack",
+    "Dijkstra's shortest paths with a priority queue"
+  ],
   "summary": "an undirected graph of 3-8 nodes named A-H with weighted edges; steps through BFS, DFS or Dijkstra from a start node, showing the frontier, visited nodes and distances (neighbours are taken in alphabetical order)",
   "params": {
-    "algorithm": { "type": "enum", "values": ["bfs", "dfs", "dijkstra"], "default": "bfs", "label": "Algorithm" },
-    "nodes": { "type": "integer", "unit": "", "min": 3, "max": 8, "default": 6, "label": "Number of nodes (A onwards)" },
-    "edges": { "type": "edges", "minItems": 2, "maxItems": 16, "default": [{ "from": "A", "to": "B", "weight": 4 }, { "from": "A", "to": "C", "weight": 1 }, { "from": "C", "to": "B", "weight": 2 }, { "from": "B", "to": "D", "weight": 5 }, { "from": "C", "to": "E", "weight": 8 }, { "from": "D", "to": "F", "weight": 1 }, { "from": "E", "to": "F", "weight": 2 }], "label": "Edges" },
-    "start": { "type": "enum", "values": ["A", "B", "C", "D", "E", "F", "G", "H"], "default": "A", "label": "Start node" },
-    "target": { "type": "enum", "values": ["A", "B", "C", "D", "E", "F", "G", "H"], "default": "F", "label": "Target node" }
+    "algorithm": {
+      "type": "enum",
+      "values": [
+        "bfs",
+        "dfs",
+        "dijkstra"
+      ],
+      "default": "bfs",
+      "label": "Algorithm"
+    },
+    "nodes": {
+      "type": "integer",
+      "unit": "",
+      "min": 3,
+      "max": 8,
+      "default": 6,
+      "label": "Number of nodes (A onwards)"
+    },
+    "edges": {
+      "type": "edges",
+      "minItems": 2,
+      "maxItems": 16,
+      "default": [
+        {
+          "from": "A",
+          "to": "B",
+          "weight": 4
+        },
+        {
+          "from": "A",
+          "to": "C",
+          "weight": 1
+        },
+        {
+          "from": "C",
+          "to": "B",
+          "weight": 2
+        },
+        {
+          "from": "B",
+          "to": "D",
+          "weight": 5
+        },
+        {
+          "from": "C",
+          "to": "E",
+          "weight": 8
+        },
+        {
+          "from": "D",
+          "to": "F",
+          "weight": 1
+        },
+        {
+          "from": "E",
+          "to": "F",
+          "weight": 2
+        }
+      ],
+      "label": "Edges"
+    },
+    "start": {
+      "type": "enum",
+      "values": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "default": "A",
+      "label": "Start node"
+    },
+    "target": {
+      "type": "enum",
+      "values": [
+        "A",
+        "B",
+        "C",
+        "D",
+        "E",
+        "F",
+        "G",
+        "H"
+      ],
+      "default": "F",
+      "label": "Target node"
+    }
   },
-  "observables": ["frontier"],
+  "observables": [
+    "frontier"
+  ],
   "assessments": {
-    "visit-order": { "ask": "Predict the order in which {algorithm} visits the nodes, starting from {start}.", "unit": "", "tolerance": 0 },
-    "distance": { "ask": "Predict the distance from {start} to {target} that {algorithm} finds (edges for BFS, total weight for Dijkstra).", "unit": "", "tolerance": 0 }
+    "visit-order": {
+      "ask": "Predict the order in which {algorithm} visits the nodes, starting from {start}.",
+      "unit": "",
+      "tolerance": 0
+    },
+    "distance": {
+      "ask": "Predict the distance from {start} to {target} that {algorithm} finds (edges for BFS, total weight for Dijkstra).",
+      "unit": "",
+      "tolerance": 0
+    }
   },
-  "export": ["python"]
+  "export": [
+    "python"
+  ]
 }

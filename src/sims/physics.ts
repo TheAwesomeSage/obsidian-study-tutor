@@ -63,7 +63,12 @@ export type Shape =
   | { kind: "anchor"; at: Vec2 }
   | { kind: "wall"; from: Vec2; to: Vec2 }
   | { kind: "path"; points: Vec2[]; tone: number; dashed?: boolean }
-  | { kind: "arrow"; from: Vec2; to: Vec2; label: string; tone: number };
+  | { kind: "arrow"; from: Vec2; to: Vec2; label: string; tone: number }
+  /** A filled rectangle between two corners, drawn translucent. */
+  | { kind: "rect"; from: Vec2; to: Vec2; tone: number }
+  | { kind: "polygon"; points: Vec2[]; tone: number }
+  | { kind: "text"; at: Vec2; text: string; tone: number }
+  | { kind: "axes"; x: [number, number]; y: [number, number] };
 export interface Series { name: string; unit: string; values: number[]; tone: number }
 export interface Scene {
   /** Sample times, seconds. */
@@ -78,10 +83,14 @@ export interface Scene {
   readouts(i: number): [string, string][];
   /** One line on what the model assumes. */
   assumptions: string;
+  /** What the graph's horizontal axis counts, when it is not time in seconds. */
+  tLabel?: string;
+  /** Stretch the view to fill the stage (a graph), instead of keeping one scale on both axes (a picture). */
+  fill?: boolean;
 }
 
 const deg = Math.PI / 180;
-const f3 = (n: number) => (Math.abs(n) >= 1000 ? n.toFixed(0) : Math.abs(n) >= 100 ? n.toFixed(1) : n.toFixed(3).replace(/\.?0+$/, "") || "0");
+const f3 = (n: number) => Number.isInteger(n) ? String(n) : (Math.abs(n) >= 1000 ? n.toFixed(0) : Math.abs(n) >= 100 ? n.toFixed(1) : n.toFixed(3).replace(/\.?0+$/, "") || "0");
 export const fmt = (n: number, unit = "") => `${f3(n)}${unit ? " " + unit : ""}`;
 /** Picks a step that keeps the number of samples modest for any duration. */
 const samples = (duration: number, h: number) => Math.max(1, Math.round(duration / h / 400));
@@ -269,5 +278,145 @@ export function dragScene(s: DragSettings): Scene {
       energy: [{ name: "Mechanical energy per kg", unit: "J/kg", values: y.map((q, i) => 0.5 * speed[i] ** 2 + s.gravity * q[1]), tone: 0 }],
     },
     readouts: (i) => [["Time", fmt(t[i], "s")], ["Position", `${fmt(y[i][0])}, ${fmt(y[i][1])} m`], ["Speed", fmt(speed[i], "m/s")], ["Range without drag", fmt(rangeNoDrag(s), "m")]],
+  };
+}
+
+// ----- RC circuit -----
+export interface RcSettings { emf: number; resistance: number; capacitance: number; mode: "charge" | "discharge" }
+/** τ = RC with R in kΩ and C in µF, in seconds. */
+export const rcTau = (s: Pick<RcSettings, "resistance" | "capacitance">) => s.resistance * 1e3 * s.capacitance * 1e-6;
+export const rcVoltage = (s: RcSettings, t: number) => (s.mode === "charge" ? s.emf * (1 - Math.exp(-t / rcTau(s))) : s.emf * Math.exp(-t / rcTau(s)));
+export function rcScene(s: RcSettings): Scene {
+  const tau = rcTau(s), T = 5 * tau, n = 300;
+  // Integrated, not only the formula: dV/dt = (E − V)/τ while charging, −V/τ while discharging.
+  const run = integrate((_t, [v]) => [s.mode === "charge" ? (s.emf - v) / tau : -v / tau], [s.mode === "charge" ? 0 : s.emf], T, T / n / 4, 4);
+  const vc = run.y.map((y) => y[0]), vr = vc.map((v) => (s.mode === "charge" ? s.emf - v : v)), i = vr.map((v) => v / (s.resistance * 1e3));
+  const box = (x: number, y: number) => vec(x, y);
+  return {
+    t: run.t, view: [-0.5, -0.4, 6.5, 3.4], assumptions: `Ideal battery and wires; τ = RC = ${fmt(tau, "s")}. ${s.mode === "charge" ? "The capacitor starts empty" : "The capacitor starts full and the battery is switched out"}.`,
+    frame: (k) => [
+      { kind: "path", points: [box(0, 0), box(0, 3), box(6, 3), box(6, 0), box(0, 0)], tone: 2 },
+      { kind: "box", at: box(0, 1.5), w: 0.5, h: 0.9, label: s.mode === "charge" ? "E" : "—", tone: 2 },
+      { kind: "box", at: box(3, 3), w: 1.2, h: 0.35, label: "R", tone: 1 },
+      { kind: "wall", from: box(5.6, 1.1), to: box(6.4, 1.1) },
+      { kind: "wall", from: box(5.6, 1.9), to: box(6.4, 1.9) },
+      { kind: "rect", from: box(5.65, 1.15), to: box(6.35, 1.15 + 0.7 * (vc[k] / s.emf)), tone: 0 },
+      { kind: "text", at: box(4.6, 1.5), text: `Vc ${fmt(vc[k], "V")}`, tone: 0 },
+      { kind: "arrow", from: box(1.8, 2.6), to: box(1.8 + Math.min(1.5, (i[k] / (s.emf / (s.resistance * 1e3))) * 1.5), 2.6), label: "I", tone: 1 },
+    ],
+    series: {
+      voltage: [{ name: "Vc", unit: "V", values: vc, tone: 0 }, { name: "VR", unit: "V", values: vr, tone: 1 }],
+      current: [{ name: "I", unit: "mA", values: i.map((x) => x * 1e3), tone: 1 }],
+      charge: [{ name: "Q", unit: "µC", values: vc.map((v) => v * s.capacitance), tone: 0 }],
+    },
+    readouts: (k) => [["Time", fmt(run.t[k], "s")], ["Capacitor voltage", fmt(vc[k], "V")], ["Current", fmt(i[k] * 1e3, "mA")], ["Time constant", fmt(tau, "s")]],
+  };
+}
+
+// ----- Waves -----
+export interface WaveSettings { amplitude1: number; amplitude2: number; wavelength: number; frequency: number; direction2: "same" | "opposite"; phase: number; probe: number }
+export const waveSpeed = (s: Pick<WaveSettings, "wavelength" | "frequency">) => s.wavelength * s.frequency;
+export function waveAt(s: WaveSettings, x: number, t: number) {
+  const k = (2 * Math.PI) / s.wavelength, w = 2 * Math.PI * s.frequency;
+  const y1 = s.amplitude1 * Math.sin(k * x - w * t);
+  const y2 = s.amplitude2 * Math.sin((s.direction2 === "same" ? k * x - w * t : k * x + w * t) + s.phase * deg);
+  return { y1, y2, y: y1 + y2 };
+}
+export function waveScene(s: WaveSettings): Scene {
+  const L = 2 * s.wavelength, T = 3 / s.frequency, n = 240;
+  const t = Array.from({ length: n + 1 }, (_, i) => (T * i) / n);
+  const xs = Array.from({ length: 161 }, (_, i) => (L * i) / 160);
+  const A = (s.amplitude1 + s.amplitude2) * 1.25 || 1;
+  const probe = t.map((ti) => waveAt(s, s.probe, ti));
+  return {
+    t, view: [0, -A, L, A], assumptions: "Two sinusoidal waves on one string, same wavelength and frequency; the string shows their sum (superposition). Dashed: each wave alone.",
+    frame: (i) => [
+      { kind: "wall", from: vec(0, 0), to: vec(L, 0) },
+      { kind: "path", points: xs.map((x) => vec(x, waveAt(s, x, t[i]).y1)), tone: 1, dashed: true },
+      { kind: "path", points: xs.map((x) => vec(x, waveAt(s, x, t[i]).y2)), tone: 2, dashed: true },
+      { kind: "path", points: xs.map((x) => vec(x, waveAt(s, x, t[i]).y)), tone: 0 },
+      { kind: "ball", at: vec(s.probe, probe[i].y), r: L * 0.008, tone: 0 },
+    ],
+    series: {
+      "probe-displacement": [{ name: `y at x = ${fmt(s.probe)} m`, unit: "m", values: probe.map((p) => p.y), tone: 0 }],
+      "both-waves": [{ name: "Wave 1", unit: "m", values: probe.map((p) => p.y1), tone: 1 }, { name: "Wave 2", unit: "m", values: probe.map((p) => p.y2), tone: 2 }],
+    },
+    readouts: (i) => [["Time", fmt(t[i], "s")], ["Wave speed", fmt(waveSpeed(s), "m/s")], ["Displacement at probe", fmt(probe[i].y, "m")], ["Period", fmt(1 / s.frequency, "s")]],
+  };
+}
+
+// ----- Charges and fields -----
+export interface ChargeSettings { q1: number; q2: number; separation: number; startY: number; duration: number }
+const K = 8.9875517923e9;
+/** Field (N/C) at p from q1 at (−d/2, 0) and q2 at (d/2, 0), charges in µC. */
+export function fieldAt(s: Pick<ChargeSettings, "q1" | "q2" | "separation">, p: Vec2): Vec2 {
+  let E = vec();
+  for (const [q, cx] of [[s.q1, -s.separation / 2], [s.q2, s.separation / 2]] as const) {
+    const r = sub(p, vec(cx, 0)), d = len(r);
+    E = add(E, scale(r, (K * q * 1e-6) / d ** 3));
+  }
+  return E;
+}
+export const forceBetween = (s: Pick<ChargeSettings, "q1" | "q2" | "separation">) => (K * Math.abs(s.q1 * s.q2) * 1e-12) / s.separation ** 2;
+/** A +1 µC, 1 g test charge released at rest from (0, startY). */
+export function chargeRun(s: ChargeSettings) {
+  const qm = 1e-6 / 1e-3;
+  const h = s.duration / 4000;
+  return integrate((_t, [x, y, vx, vy]) => { const E = fieldAt(s, vec(x, y)); return [vx, vy, qm * E.x, qm * E.y]; }, [0, s.startY, 0, 0], s.duration, h, 10, rk4,
+    (_t, [x, y]) => Math.hypot(x + s.separation / 2, y) < s.separation * 0.06 || Math.hypot(x - s.separation / 2, y) < s.separation * 0.06 || Math.hypot(x, y) > s.separation * 4);
+}
+export function chargeScene(s: ChargeSettings): Scene {
+  const run = chargeRun(s), d = s.separation, R = d * 1.6;
+  const p = run.y.map((y) => vec(y[0], y[1])), v = run.y.map((y) => Math.hypot(y[2], y[3]));
+  const grid: Shape[] = [];
+  for (let gx = -R + R / 6; gx < R; gx += R / 3.5) for (let gy = -R * 0.6 + R / 8; gy < R * 0.6; gy += R / 4.5) {
+    const E = fieldAt(s, vec(gx, gy)), m = len(E);
+    if (!Number.isFinite(m) || m === 0) continue;
+    grid.push({ kind: "arrow", from: vec(gx, gy), to: add(vec(gx, gy), scale(E, (R * 0.09) / m)), label: "", tone: 2 });
+  }
+  const q = (c: number, x: number): Shape => ({ kind: "ball", at: vec(x, 0), r: d * 0.06, label: c > 0 ? "+" : "−", tone: c > 0 ? 0 : 1 });
+  const Em = p.map((pt) => len(fieldAt(s, pt)));
+  return {
+    t: run.t, view: [-R, -R * 0.6, R, R * 0.6], assumptions: "Fixed point charges in vacuum; the arrows show the field's direction only. The moving dot is a +1 µC, 1 g test charge released at rest.",
+    frame: (i) => [...grid, q(s.q1, -d / 2), q(s.q2, d / 2), { kind: "path", points: p.slice(0, i + 1), tone: 0, dashed: true }, { kind: "ball", at: p[i], r: d * 0.025, tone: 0 }],
+    series: {
+      speed: [{ name: "Test charge speed", unit: "m/s", values: v, tone: 0 }],
+      field: [{ name: "|E| at the test charge", unit: "N/C", values: Em, tone: 2 }],
+    },
+    readouts: (i) => [["Time", fmt(run.t[i], "s")], ["Field here", fmt(Em[i], "N/C")], ["Speed", fmt(v[i], "m/s")], ["Force between the charges", fmt(forceBetween(s), "N")]],
+  };
+}
+
+// ----- Inclined plane -----
+export interface InclineSettings { angle: number; mass: number; muStatic: number; muKinetic: number; gravity: number; length: number }
+export const inclineSlides = (s: InclineSettings) => Math.tan(s.angle * deg) > s.muStatic;
+export const inclineAcceleration = (s: InclineSettings) => (inclineSlides(s) ? s.gravity * (Math.sin(s.angle * deg) - s.muKinetic * Math.cos(s.angle * deg)) : 0);
+export function inclineScene(s: InclineSettings): Scene {
+  const a = Math.max(0, inclineAcceleration(s)), th = s.angle * deg;
+  const T = a > 0 ? Math.sqrt((2 * s.length) / a) : 3, n = 200;
+  const t = Array.from({ length: n + 1 }, (_, i) => (T * i) / n);
+  const d = t.map((ti) => Math.min(s.length, 0.5 * a * ti * ti)), v = t.map((ti) => a * ti);
+  const top = vec(0, s.length * Math.sin(th)), dir = vec(Math.cos(th), -Math.sin(th)), nrm = vec(Math.sin(th), Math.cos(th));
+  const base = s.length * Math.cos(th), H = s.length * Math.sin(th), b = s.length * 0.06;
+  const N = s.mass * s.gravity * Math.cos(th), f = inclineSlides(s) ? s.muKinetic * N : s.mass * s.gravity * Math.sin(th);
+  const sc = (s.length * 0.25) / (s.mass * s.gravity);
+  return {
+    t, view: [-s.length * 0.1, -s.length * 0.08, base * 1.1, Math.max(H * 1.25, s.length * 0.3)], assumptions: `Rigid block, constant friction: static μs = ${s.muStatic}, kinetic μk = ${s.muKinetic}. ${inclineSlides(s) ? "tan θ > μs, so it slides." : "tan θ ≤ μs, so static friction holds it."}`,
+    frame: (i) => {
+      const c = add(add(top, scale(dir, d[i] + b)), scale(nrm, b));
+      return [
+        { kind: "polygon", points: [vec(0, 0), top, vec(base, 0)], tone: 2 },
+        { kind: "ball", at: c, r: b, tone: 0 },
+        { kind: "arrow", from: c, to: add(c, vec(0, -s.mass * s.gravity * sc)), label: "mg", tone: 2 },
+        { kind: "arrow", from: c, to: add(c, scale(nrm, N * sc)), label: "N", tone: 1 },
+        { kind: "arrow", from: c, to: add(c, scale(dir, -f * sc)), label: "f", tone: 0 },
+      ];
+    },
+    series: {
+      distance: [{ name: "Distance down the slope", unit: "m", values: d, tone: 0 }],
+      speed: [{ name: "v", unit: "m/s", values: v, tone: 1 }],
+      energy: [{ name: "Kinetic", unit: "J", values: v.map((x) => 0.5 * s.mass * x * x), tone: 1 }, { name: "Lost to friction", unit: "J", values: d.map((x) => (inclineSlides(s) ? s.muKinetic * N * x : 0)), tone: 2 }, { name: "Potential lost", unit: "J", values: d.map((x) => s.mass * s.gravity * x * Math.sin(th)), tone: 0 }],
+    },
+    readouts: (i) => [["Time", fmt(t[i], "s")], ["Distance", fmt(d[i], "m")], ["Speed", fmt(v[i], "m/s")], ["Acceleration", fmt(a, "m/s²")]],
   };
 }

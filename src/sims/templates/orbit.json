@@ -2,19 +2,67 @@
   "id": "sim-orbit",
   "version": "1.0.0",
   "kit": "physics",
+  "section": "physics",
   "title": "Orbits",
-  "teaches": ["Circular and elliptical orbits under inverse-square gravity", "Kepler's laws and orbital period", "Escape speed and bound versus unbound orbits"],
+  "teaches": [
+    "Circular and elliptical orbits under inverse-square gravity",
+    "Kepler's laws and orbital period",
+    "Escape speed and bound versus unbound orbits"
+  ],
   "summary": "a small body launched sideways from distance r0 around a fixed central mass with gravitational parameter GM, in scaled units; plots distance, speed or energy",
   "params": {
-    "gm": { "type": "number", "unit": "u³/s²", "min": 1, "max": 1000, "default": 100, "label": "Gravitational parameter GM" },
-    "r0": { "type": "number", "unit": "u", "min": 1, "max": 50, "default": 10, "label": "Starting distance" },
-    "v0": { "type": "number", "unit": "u/s", "min": 0.1, "max": 50, "default": 3.16, "label": "Starting sideways speed", "control": true },
-    "duration": { "type": "number", "unit": "s", "min": 2, "max": 600, "default": 30, "label": "Time shown" }
+    "gm": {
+      "type": "number",
+      "unit": "u³/s²",
+      "min": 1,
+      "max": 1000,
+      "default": 100,
+      "label": "Gravitational parameter GM"
+    },
+    "r0": {
+      "type": "number",
+      "unit": "u",
+      "min": 1,
+      "max": 50,
+      "default": 10,
+      "label": "Starting distance"
+    },
+    "v0": {
+      "type": "number",
+      "unit": "u/s",
+      "min": 0.1,
+      "max": 50,
+      "default": 3.16,
+      "label": "Starting sideways speed",
+      "control": true
+    },
+    "duration": {
+      "type": "number",
+      "unit": "s",
+      "min": 2,
+      "max": 600,
+      "default": 30,
+      "label": "Time shown"
+    }
   },
-  "observables": ["distance", "speed", "energy"],
+  "observables": [
+    "distance",
+    "speed",
+    "energy"
+  ],
   "assessments": {
-    "period": { "ask": "Predict the orbital period in seconds for GM = {gm} u³/s², launched sideways at {v0} u/s from {r0} u.", "unit": "s", "tolerance": 0.03 },
-    "escape-speed": { "ask": "Predict the escape speed in u/s at distance {r0} u from a body with GM = {gm} u³/s².", "unit": "u/s", "tolerance": 0.02 }
+    "period": {
+      "ask": "Predict the orbital period in seconds for GM = {gm} u³/s², launched sideways at {v0} u/s from {r0} u.",
+      "unit": "s",
+      "tolerance": 0.03
+    },
+    "escape-speed": {
+      "ask": "Predict the escape speed in u/s at distance {r0} u from a body with GM = {gm} u³/s².",
+      "unit": "u/s",
+      "tolerance": 0.02
+    }
   },
-  "export": ["python"]
+  "export": [
+    "python"
+  ]
 }

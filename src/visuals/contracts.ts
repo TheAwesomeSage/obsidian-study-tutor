@@ -42,5 +42,5 @@ export type PlayerEvent =
   | { version: 1; type: "settings"; settings: JsonObject }
   | { version: 1; type: "completed"; response: JsonObject; independentMastery: false }
   | { version: 1; type: "assessment"; response: AssessmentResponse; result: AssessmentResult };
-export interface PlayerOptions { reason: string; onEvent?: (event: PlayerEvent) => void }
+export interface PlayerOptions { reason: string; onEvent?: (event: PlayerEvent) => void; onExport?: (lesson: VisualLesson) => void }
 export interface PlayerHandle { destroy(): void }

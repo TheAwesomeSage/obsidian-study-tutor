@@ -1,0 +1,15 @@
+{
+  "id": "sim-bst", "version": "1.0.0", "kit": "code", "section": "code", "title": "Binary search trees",
+  "teaches": ["Inserting keys into a binary search tree", "Inorder, preorder, postorder and level-order traversal", "Tree height and why insertion order matters"],
+  "summary": "inserts up to 12 integer keys into a binary search tree one at a time, showing the path each takes, then walks a traversal node by node",
+  "params": {
+    "keys": { "type": "intArray", "min": -99, "max": 99, "minItems": 1, "maxItems": 12, "default": [50, 30, 70, 20, 40, 60, 80], "label": "Keys in insertion order" },
+    "traversal": { "type": "enum", "values": ["inorder", "preorder", "postorder", "level-order"], "default": "preorder", "label": "Traversal" }
+  },
+  "observables": ["tree"],
+  "assessments": {
+    "traversal": { "ask": "Predict the {traversal} traversal after inserting [{keys}].", "unit": "", "tolerance": 0 },
+    "height": { "ask": "Predict the height (edges on the longest path from the root) after inserting [{keys}].", "unit": "", "tolerance": 0 }
+  },
+  "export": ["python"]
+}

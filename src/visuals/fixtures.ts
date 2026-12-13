@@ -74,3 +74,16 @@ sim("simDrag", "sim-projectile-drag", "range-no-drag", "Compare projectile range
 sim("simRecursion", "sim-recursion", "calls", "Trace recursive calls on the call stack", "Each call waits for the call it makes to return.");
 sim("simList", "sim-linked-list", "final-list", "Reverse a singly linked list by moving pointers", "Each step turns one next pointer around.");
 sim("simGraph", "sim-graph-search", "visit-order", "Trace breadth-first search with a queue", "A queue serves the oldest entry first.");
+sim("simIncline", "sim-incline", "acceleration", "Resolve forces on a slope with friction", "Only the weight's component along the slope pulls the block down.");
+sim("simRc", "sim-rc-circuit", "time-constant", "Relate a capacitor's charging time to R and C", "Bigger R or bigger C both slow the charging.");
+sim("simWaves", "sim-waves", "node-spacing", "See standing waves form from two opposite travelling waves", "Look for points on the string that never move.");
+sim("simCharges", "sim-charges", "field-at-midpoint", "Add the fields of two point charges", "Each charge's field points away from a positive charge and towards a negative one.");
+sim("simRiemann", "sim-riemann", "sum", "Approximate an integral with rectangles", "Each strip's height is the function at its left edge.");
+sim("simNewton", "sim-newton", "x1", "Follow one step of Newton's method", "The tangent meets the x-axis at the next guess.");
+sim("simTaylor", "sim-taylor", "approximation", "Approximate sin x with a polynomial", "Only odd powers appear in sin x's series.");
+sim("simMatrix", "sim-matrix", "determinant", "Read a matrix as a transformation of the plane", "The columns are where the basis vectors land.");
+sim("simDice", "sim-dice", "probability", "Find the distribution of the sum of two dice", "Count the ways each sum can happen.");
+sim("simSorting", "sim-sorting", "comparisons", "Count the comparisons insertion sort makes", "Each new element is compared until it finds its place.");
+sim("simBst", "sim-bst", "traversal", "Walk a binary search tree in preorder", "Preorder visits a node before its subtrees.");
+sim("simHash", "sim-hash-table", "collisions", "Resolve hash collisions with linear probing", "Two keys collide when they have the same remainder.");
+sim("simDp", "sim-dp", "answer", "Fill a longest common subsequence table", "Matching letters extend the diagonal.");

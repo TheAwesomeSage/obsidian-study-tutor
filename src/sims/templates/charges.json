@@ -1,0 +1,18 @@
+{
+  "id": "sim-charges", "version": "1.0.0", "kit": "physics", "section": "physics", "title": "Charges and fields",
+  "teaches": ["Coulomb's law", "Electric field of point charges and superposition", "Motion of a charge in an electric field"],
+  "summary": "two fixed point charges with field arrows, and a small positive test charge released at rest that moves under the field; plots its speed or the field strength where it is",
+  "params": {
+    "q1": { "type": "number", "unit": "µC", "min": -10, "max": 10, "default": 2, "label": "Left charge", "control": true },
+    "q2": { "type": "number", "unit": "µC", "min": -10, "max": 10, "default": -2, "label": "Right charge", "control": true },
+    "separation": { "type": "number", "unit": "m", "min": 0.05, "max": 5, "default": 1, "label": "Separation" },
+    "startY": { "type": "number", "unit": "m", "min": -2, "max": 2, "default": 0.3, "label": "Test charge start height above the midpoint" },
+    "duration": { "type": "number", "unit": "s", "min": 0.01, "max": 10, "default": 0.5, "label": "Time shown" }
+  },
+  "observables": ["speed", "field"],
+  "assessments": {
+    "force-between": { "ask": "Predict the size of the force in newtons between {q1} µC and {q2} µC charges {separation} m apart.", "unit": "N", "tolerance": 0.02 },
+    "field-at-midpoint": { "ask": "Predict the electric field strength in N/C at the midpoint between {q1} µC and {q2} µC charges {separation} m apart.", "unit": "N/C", "tolerance": 0.02 }
+  },
+  "export": ["python"]
+}

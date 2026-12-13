@@ -1,0 +1,16 @@
+{
+  "id": "sim-matrix", "version": "1.0.0", "kit": "maths", "section": "maths", "title": "Matrix transformations",
+  "teaches": ["2×2 matrices as linear maps of the plane", "Where the basis vectors go", "Determinant as signed area scale factor"],
+  "summary": "moves the unit square and the grid smoothly from the identity to the image under a 2×2 matrix [[a, b], [c, d]], with the images of the basis vectors; plots the signed area",
+  "params": {
+    "a": { "type": "number", "unit": "", "min": -3, "max": 3, "default": 1, "label": "a (top left)", "control": true },
+    "b": { "type": "number", "unit": "", "min": -3, "max": 3, "default": 1, "label": "b (top right)", "control": true },
+    "c": { "type": "number", "unit": "", "min": -3, "max": 3, "default": 0, "label": "c (bottom left)", "control": true },
+    "d": { "type": "number", "unit": "", "min": -3, "max": 3, "default": 2, "label": "d (bottom right)", "control": true }
+  },
+  "observables": ["area"],
+  "assessments": {
+    "determinant": { "ask": "Predict the determinant of [[{a}, {b}], [{c}, {d}]], the signed area of the unit square's image.", "unit": "", "tolerance": 0.001 }
+  },
+  "export": ["python"]
+}

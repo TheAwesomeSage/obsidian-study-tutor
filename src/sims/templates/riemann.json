@@ -1,0 +1,18 @@
+{
+  "id": "sim-riemann", "version": "1.0.0", "kit": "maths", "section": "maths", "title": "Riemann sums",
+  "teaches": ["Definite integrals as the limit of Riemann sums", "Left, right, midpoint and trapezoid rules", "How the error shrinks as the strips get thinner"],
+  "summary": "shades strips under a curve on [a, b] by the left, right, midpoint or trapezoid rule, adding strips one at a time up to n; plots the approximation against the exact integral",
+  "params": {
+    "function": { "type": "enum", "values": ["x^2", "sin(x)", "exp(x)", "1/x", "sqrt(x)"], "default": "x^2", "label": "Function" },
+    "a": { "type": "number", "unit": "", "min": -10, "max": 10, "default": 0, "label": "Lower limit a" },
+    "b": { "type": "number", "unit": "", "min": -10, "max": 10, "default": 2, "label": "Upper limit b" },
+    "n": { "type": "integer", "unit": "", "min": 1, "max": 60, "default": 8, "label": "Number of strips", "control": true },
+    "rule": { "type": "enum", "values": ["left", "right", "midpoint", "trapezoid"], "default": "left", "label": "Rule" }
+  },
+  "observables": ["sum", "error"],
+  "assessments": {
+    "sum": { "ask": "Predict the {rule} Riemann sum of {function} on [{a}, {b}] with {n} strips.", "unit": "", "tolerance": 0.005 },
+    "exact-integral": { "ask": "Predict the exact integral of {function} from {a} to {b}.", "unit": "", "tolerance": 0.005 }
+  },
+  "export": ["python"]
+}

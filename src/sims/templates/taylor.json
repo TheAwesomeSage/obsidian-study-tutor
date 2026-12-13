@@ -1,0 +1,15 @@
+{
+  "id": "sim-taylor", "version": "1.0.0", "kit": "maths", "section": "maths", "title": "Taylor polynomials",
+  "teaches": ["Maclaurin series of sin, cos, exp and ln(1+x)", "How higher degrees improve the approximation near 0", "Radius of convergence"],
+  "summary": "draws a function and its Maclaurin polynomial, raising the degree one step at a time up to n, and compares them at a point x; plots the value and error per degree",
+  "params": {
+    "function": { "type": "enum", "values": ["sin(x)", "cos(x)", "exp(x)", "ln(1+x)"], "default": "sin(x)", "label": "Function" },
+    "degree": { "type": "integer", "unit": "", "min": 0, "max": 15, "default": 7, "label": "Highest degree", "control": true },
+    "x": { "type": "number", "unit": "", "min": -6, "max": 6, "default": 2, "label": "Point x", "control": true }
+  },
+  "observables": ["value", "error"],
+  "assessments": {
+    "approximation": { "ask": "Predict the value at x = {x} of the degree-{degree} Maclaurin polynomial of {function}.", "unit": "", "tolerance": 0.005 }
+  },
+  "export": ["python"]
+}

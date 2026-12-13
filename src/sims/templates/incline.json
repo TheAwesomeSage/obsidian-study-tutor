@@ -1,0 +1,18 @@
+{
+  "id": "sim-incline", "version": "1.0.0", "kit": "physics", "section": "physics", "title": "Inclined plane",
+  "teaches": ["Resolving forces on a slope", "Static and kinetic friction", "Newton's second law and energy lost to friction"],
+  "summary": "a block released at rest on a slope with static and kinetic friction, with its weight, normal force and friction drawn; it slides only if tan θ > μs; plots distance, speed or energy",
+  "params": {
+    "angle": { "type": "number", "unit": "°", "min": 1, "max": 80, "default": 30, "label": "Slope angle", "control": true },
+    "mass": { "type": "number", "unit": "kg", "min": 0.1, "max": 100, "default": 2, "label": "Mass" },
+    "muStatic": { "type": "number", "unit": "", "min": 0, "max": 1.5, "default": 0.4, "label": "Static friction coefficient", "control": true },
+    "muKinetic": { "type": "number", "unit": "", "min": 0, "max": 1.5, "default": 0.25, "label": "Kinetic friction coefficient" },
+    "gravity": { "type": "number", "unit": "m/s²", "min": 0.5, "max": 25, "default": 9.81, "label": "Gravity" },
+    "length": { "type": "number", "unit": "m", "min": 0.5, "max": 50, "default": 4, "label": "Slope length" }
+  },
+  "observables": ["distance", "speed", "energy"],
+  "assessments": {
+    "acceleration": { "ask": "Predict the block's acceleration down the slope in m/s² at {angle}° with μs = {muStatic} and μk = {muKinetic} (0 if it does not move).", "unit": "m/s²", "tolerance": 0.02 }
+  },
+  "export": ["python"]
+}

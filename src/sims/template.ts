@@ -1,33 +1,49 @@
-// Simulation templates: data files that say which kit a simulation uses, which settings a model
+// Simulation templates, in three sections (physics, maths, code tracing): data files that say which kit a simulation uses, which settings a model
 // may choose and within what limits, what it can graph, and what it can ask. A model fills in a
 // template's settings (a scene spec); it never writes code. The answers are always computed by
 // the kits' own code (src/sims/spec.ts). Pure, no DOM.
 
 import type { JsonObject, ModuleDescriptor } from "../visuals/contracts";
-import oscillator from "./templates/oscillator.json";
-import pendulum from "./templates/pendulum.json";
-import collisions from "./templates/collisions.json";
-import orbit from "./templates/orbit.json";
-import projectileDrag from "./templates/projectile-drag.json";
-import recursion from "./templates/recursion.json";
-import linkedList from "./templates/linked-list.json";
-import graphSearch from "./templates/graph-search.json";
+import bstTemplate from "./templates/bst.json";
+import chargesTemplate from "./templates/charges.json";
+import collisionsTemplate from "./templates/collisions.json";
+import diceTemplate from "./templates/dice.json";
+import dpTemplate from "./templates/dp.json";
+import graphSearchTemplate from "./templates/graph-search.json";
+import hashTableTemplate from "./templates/hash-table.json";
+import inclineTemplate from "./templates/incline.json";
+import linkedListTemplate from "./templates/linked-list.json";
+import matrixTemplate from "./templates/matrix.json";
+import newtonTemplate from "./templates/newton.json";
+import orbitTemplate from "./templates/orbit.json";
+import oscillatorTemplate from "./templates/oscillator.json";
+import pendulumTemplate from "./templates/pendulum.json";
+import projectileDragTemplate from "./templates/projectile-drag.json";
+import rcCircuitTemplate from "./templates/rc-circuit.json";
+import recursionTemplate from "./templates/recursion.json";
+import riemannTemplate from "./templates/riemann.json";
+import sortingTemplate from "./templates/sorting.json";
+import taylorTemplate from "./templates/taylor.json";
+import wavesTemplate from "./templates/waves.json";
 
 export type ParamDef =
   | { type: "number" | "integer"; unit: string; min: number; max: number; default: number; label: string; control?: boolean }
   | { type: "enum"; values: string[]; default: string; label: string; control?: boolean }
   | { type: "intArray"; min: number; max: number; minItems: number; maxItems: number; default: number[]; label: string; control?: boolean }
-  | { type: "edges"; minItems: number; maxItems: number; default: Edge[]; label: string; control?: boolean };
+  | { type: "edges"; minItems: number; maxItems: number; default: Edge[]; label: string; control?: boolean }
+  | { type: "word"; minLength: number; maxLength: number; default: string; label: string; control?: boolean };
+export type SimSection = "physics" | "maths" | "code";
+export const SECTION_TITLES: Record<SimSection, string> = { physics: "Physics", maths: "Maths", code: "Code tracing" };
 export interface Edge { from: string; to: string; weight: number }
 export interface AssessmentDef { ask: string; unit: string; tolerance: number }
 export interface SimTemplate {
-  id: string; version: string; kit: "physics" | "code"; title: string; teaches: string[]; summary: string;
+  id: string; version: string; kit: "physics" | "maths" | "code"; section: SimSection; title: string; teaches: string[]; summary: string;
   params: Record<string, ParamDef>; observables: string[]; assessments: Record<string, AssessmentDef>; export: string[];
 }
 
 export const NODE_IDS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
-export const SIM_TEMPLATES: SimTemplate[] = [oscillator, pendulum, collisions, orbit, projectileDrag, recursion, linkedList, graphSearch] as SimTemplate[];
+export const SIM_TEMPLATES: SimTemplate[] = [oscillatorTemplate, pendulumTemplate, collisionsTemplate, orbitTemplate, projectileDragTemplate, inclineTemplate, rcCircuitTemplate, wavesTemplate, chargesTemplate, riemannTemplate, newtonTemplate, taylorTemplate, matrixTemplate, diceTemplate, recursionTemplate, linkedListTemplate, graphSearchTemplate, sortingTemplate, bstTemplate, hashTableTemplate, dpTemplate] as SimTemplate[];
 const byId = new Map(SIM_TEMPLATES.map((t) => [t.id, t]));
 export const simTemplate = (id: string): SimTemplate | undefined => byId.get(id);
 export const isSimModule = (id: string): boolean => byId.has(id);
@@ -43,6 +59,8 @@ function paramSchema(p: ParamDef): JsonObject {
       return { enum: p.values, description: describe("") };
     case "intArray":
       return { type: "array", items: { type: "integer", minimum: p.min, maximum: p.max }, minItems: p.minItems, maxItems: p.maxItems, description: describe("") };
+    case "word":
+      return { type: "string", pattern: "^[A-Z]+$", minLength: p.minLength, maxLength: p.maxLength, description: describe(", uppercase letters only") };
     case "edges":
       return {
         type: "array", minItems: p.minItems, maxItems: p.maxItems, description: describe(": undirected, between the node names in use, each with a positive integer weight"),

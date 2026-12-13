@@ -1,0 +1,15 @@
+{
+  "id": "sim-sorting", "version": "1.0.0", "kit": "code", "section": "code", "title": "Sorting algorithms",
+  "teaches": ["Bubble, insertion, selection, merge and quick sort", "Counting comparisons and swaps", "Why O(n log n) sorts beat O(n²) ones"],
+  "summary": "steps through one sorting algorithm on up to 12 integers, showing each comparison, swap or write as bars; counts comparisons and swaps (merge sort writes instead of swapping; quick sort uses the last element as pivot)",
+  "params": {
+    "algorithm": { "type": "enum", "values": ["bubble", "insertion", "selection", "merge", "quick"], "default": "insertion", "label": "Algorithm" },
+    "values": { "type": "intArray", "min": -99, "max": 99, "minItems": 2, "maxItems": 12, "default": [5, 2, 9, 1, 7, 3], "label": "Values" }
+  },
+  "observables": ["bars"],
+  "assessments": {
+    "comparisons": { "ask": "Predict how many comparisons {algorithm} sort makes on [{values}].", "unit": "", "tolerance": 0 },
+    "swaps": { "ask": "Predict how many swaps {algorithm} sort makes on [{values}].", "unit": "", "tolerance": 0 }
+  },
+  "export": ["python"]
+}

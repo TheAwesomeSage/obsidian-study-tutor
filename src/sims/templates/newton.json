@@ -1,0 +1,17 @@
+{
+  "id": "sim-newton", "version": "1.0.0", "kit": "maths", "section": "maths", "title": "Newton's method",
+  "teaches": ["Root finding with Newton's method", "Tangent lines and linear approximation", "Fast convergence, and when the method fails"],
+  "summary": "draws f(x) and follows Newton's method from x0, one tangent at a time, for x^2 - c, x^3 - x - c, cos(x) - x or exp(x) - c; plots x and |f(x)| per iteration",
+  "params": {
+    "function": { "type": "enum", "values": ["x^2 - c", "x^3 - x - c", "cos(x) - x", "exp(x) - c"], "default": "x^2 - c", "label": "Function" },
+    "c": { "type": "number", "unit": "", "min": -20, "max": 20, "default": 2, "label": "Constant c" },
+    "x0": { "type": "number", "unit": "", "min": -10, "max": 10, "default": 1, "label": "Starting guess x0", "control": true },
+    "iterations": { "type": "integer", "unit": "", "min": 1, "max": 12, "default": 5, "label": "Iterations shown" }
+  },
+  "observables": ["x", "residual"],
+  "assessments": {
+    "x1": { "ask": "Predict x1, the first Newton step from x0 = {x0}, for f(x) = {function} with c = {c}.", "unit": "", "tolerance": 0.005 },
+    "root": { "ask": "Predict the root that Newton's method reaches from x0 = {x0} for f(x) = {function} with c = {c}.", "unit": "", "tolerance": 0.002 }
+  },
+  "export": ["python"]
+}

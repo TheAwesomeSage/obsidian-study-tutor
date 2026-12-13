@@ -8,7 +8,7 @@ import type { AnswerSpec } from "../visuals/systems-view";
 import { controlsOf, simTemplate, type ParamDef } from "./template";
 import { physicsScene, validateSimSettings } from "./spec";
 import { fmt, type Scene, type Shape, type Vec2 } from "./physics";
-import { adjacency, graphNodes, traceGraph, traceList, traceRecursion, type GraphSettings, type ListSettings, type RecursionSettings } from "./code";
+import { adjacency, graphNodes, traceBst, traceDp, traceGraph, traceHash, traceList, traceRecursion, traceSort, type BstSettings, type DpSettings, type GraphSettings, type HashSettings, type ListSettings, type RecursionSettings, type SortSettings } from "./code";
 
 export interface SimView {
   steps: number;
@@ -32,12 +32,13 @@ const svgRoot = (host: HTMLElement, w: number, h: number, label: string) => {
 };
 
 const number: AnswerSpec["parse"] = (raw) => { const t = raw.trim(); const n = Number(t); return t && Number.isFinite(n) ? n : undefined; };
-const numbers: AnswerSpec["parse"] = (raw) => { const t = raw.trim().replace(/^\[|\]$/g, "").trim(); if (!t) return []; const p = t.split(/[\s,→>-]+/).filter(Boolean).map(Number); return p.every(Number.isFinite) ? p : undefined; };
+const numbers: AnswerSpec["parse"] = (raw) => { const t = raw.trim().replace(/^\[|\]$/g, "").trim(); if (!t) return []; const p = t.replace(/->|→/g, ",").split(/[\s,]+/).filter(Boolean).map(Number); return p.every(Number.isFinite) ? p : undefined; };
 const letters: AnswerSpec["parse"] = (raw) => { const p = raw.toUpperCase().replace(/[^A-H]+/g, " ").trim().split(" ").filter(Boolean); return p.length ? p : undefined; };
 
 function answerSpec(lesson: VisualLesson): AnswerSpec {
   const a = simTemplate(lesson.moduleId)!.assessments[lesson.assessmentId];
   if (lesson.assessmentId === "final-list") return { label: "The list from head to tail", help: "Write the values in order, such as 3, 7, 1.", parse: numbers };
+  if (lesson.assessmentId === "traversal") return { label: "Keys in the order visited", help: "Write the keys in order, such as 50, 30, 20.", parse: numbers };
   if (lesson.assessmentId === "visit-order") return { label: "Nodes in the order visited", help: "Write node names in order, such as A, C, B.", parse: letters };
   return { label: `Your answer${a.unit ? ` (${a.unit})` : ""}`, help: "Write a number, such as 2.4.", parse: number };
 }
@@ -46,12 +47,12 @@ function answerSpec(lesson: VisualLesson): AnswerSpec {
 export function mountSim(stage: HTMLElement, controls: HTMLElement, lesson: VisualLesson, hooks: SimHooks): SimView {
   const t = simTemplate(lesson.moduleId)!;
   el(stage, "p", t.title, "stv-equation");
-  return t.kit === "physics" ? mountPhysics(stage, controls, lesson, hooks) : mountCode(stage, lesson);
+  return t.kit === "code" ? mountCode(stage, lesson) : mountScene(stage, controls, lesson, hooks);
 }
 
-// ----- Physics -----
+// ----- Physics and maths scenes -----
 
-function mountPhysics(stage: HTMLElement, controls: HTMLElement, lesson: VisualLesson, hooks: SimHooks): SimView {
+function mountScene(stage: HTMLElement, controls: HTMLElement, lesson: VisualLesson, hooks: SimHooks): SimView {
   const t = simTemplate(lesson.moduleId)!;
   const s = lesson.settings, initial = structuredClone(s);
   const box = el(stage, "div", "", "stv-scene"); box.tabIndex = 0;
@@ -78,9 +79,9 @@ function mountPhysics(stage: HTMLElement, controls: HTMLElement, lesson: VisualL
 
   const draw = (i: number) => {
     const [l, b, r, top] = scene.view;
-    const k = Math.min(760 / (r - l), 380 / (top - b));
-    const ox = 20 + (760 - k * (r - l)) / 2, oy = 400 - (380 - k * (top - b)) / 2;
-    const P = (p: Vec2) => [ox + (p.x - l) * k, oy - (p.y - b) * k] as const;
+    const kx = scene.fill ? 760 / (r - l) : Math.min(760 / (r - l), 380 / (top - b)), ky = scene.fill ? 380 / (top - b) : kx, k = kx;
+    const ox = 20 + (760 - kx * (r - l)) / 2, oy = 400 - (380 - ky * (top - b)) / 2;
+    const P = (p: Vec2) => [ox + (p.x - l) * kx, oy - (p.y - b) * ky] as const;
     svg.replaceChildren();
     for (const sh of scene.frame(i) as Shape[]) {
       switch (sh.kind) {
@@ -94,6 +95,19 @@ function mountPhysics(stage: HTMLElement, controls: HTMLElement, lesson: VisualL
         case "path": if (sh.points.length > 1) svgEl(svg, "polyline", { points: sh.points.map((p) => P(p).join(",")).join(" "), fill: "none", stroke: TONES[sh.tone], "stroke-width": 2, ...(sh.dashed ? { "stroke-dasharray": "5 5", opacity: 0.7 } : {}) }); break;
         case "ball": { const [x, y] = P(sh.at); svgEl(svg, "circle", { cx: x, cy: y, r: Math.max(5, sh.r * k), fill: TONES[sh.tone], stroke: "var(--stv-surface)", "stroke-width": 2 }); if (sh.label) svgEl(svg, "text", { x, y: y + 4, "text-anchor": "middle", fill: "#fff", "font-size": 12, "font-weight": 700 }, sh.label); break; }
         case "box": { const [x, y] = P({ x: sh.at.x - sh.w / 2, y: sh.at.y + sh.h / 2 }); svgEl(svg, "rect", { x, y, width: sh.w * k, height: sh.h * k, rx: 4, fill: TONES[sh.tone] }); if (sh.label) svgEl(svg, "text", { x: x + (sh.w * k) / 2, y: y + (sh.h * k) / 2 + 5, "text-anchor": "middle", fill: "#fff", "font-size": 14, "font-weight": 700 }, sh.label); break; }
+        case "rect": { const [x1, y1] = P(sh.from), [x2, y2] = P(sh.to); svgEl(svg, "rect", { x: Math.min(x1, x2), y: Math.min(y1, y2), width: Math.abs(x2 - x1), height: Math.abs(y2 - y1), fill: TONES[sh.tone], "fill-opacity": 0.35, stroke: TONES[sh.tone], "stroke-width": 1 }); break; }
+        case "polygon": svgEl(svg, "polygon", { points: sh.points.map((p) => P(p).join(",")).join(" "), fill: TONES[sh.tone], "fill-opacity": 0.25, stroke: TONES[sh.tone], "stroke-width": 1.2 }); break;
+        case "text": { const [x, y] = P(sh.at); svgEl(svg, "text", { x, y, fill: TONES[sh.tone], "font-size": 13, "font-weight": 600 }, sh.text); break; }
+        case "axes": {
+          const [x0, y0] = P({ x: Math.max(sh.x[0], Math.min(sh.x[1], 0)), y: Math.max(sh.y[0], Math.min(sh.y[1], 0)) });
+          const [xl] = P({ x: sh.x[0], y: 0 }), [xr] = P({ x: sh.x[1], y: 0 }), [, yb] = P({ x: 0, y: sh.y[0] }), [, yt] = P({ x: 0, y: sh.y[1] });
+          svgEl(svg, "line", { x1: xl, y1: y0, x2: xr, y2: y0, stroke: "var(--stv-muted)", "stroke-width": 1 });
+          svgEl(svg, "line", { x1: x0, y1: yb, x2: x0, y2: yt, stroke: "var(--stv-muted)", "stroke-width": 1 });
+          svgEl(svg, "text", { x: xl, y: y0 + 14, fill: "var(--stv-muted)", "font-size": 11 }, fmt(sh.x[0]));
+          svgEl(svg, "text", { x: xr, y: y0 + 14, "text-anchor": "end", fill: "var(--stv-muted)", "font-size": 11 }, fmt(sh.x[1]));
+          svgEl(svg, "text", { x: x0 + 4, y: yt + 10, fill: "var(--stv-muted)", "font-size": 11 }, fmt(sh.y[1]));
+          break;
+        }
         case "arrow": {
           const [x1, y1] = P(sh.from), [x2, y2] = P(sh.to);
           if (Math.hypot(x2 - x1, y2 - y1) < 2) break;
@@ -107,23 +121,26 @@ function mountPhysics(stage: HTMLElement, controls: HTMLElement, lesson: VisualL
     // The graph of the chosen observable, the whole run in light lines and the part so far in full.
     graph.replaceChildren();
     const list = scene.series[show] ?? Object.values(scene.series)[0];
-    const T = scene.t[scene.t.length - 1] || 1;
-    const all = list.flatMap((x) => x.values);
+    const t0 = scene.t[0], T = scene.t[scene.t.length - 1] - t0 || 1;
+    const all = list.flatMap((x) => x.values).filter(Number.isFinite);
     // Fit the axis to the data, so a nearly constant quantity (a circular orbit's radius) shows its small changes.
     let lo = Math.min(...all), hi = Math.max(...all);
     const pad = Math.max((hi - lo) * 0.08, Math.max(Math.abs(hi), Math.abs(lo)) * 0.02, 1e-9); lo -= pad; hi += pad;
-    const gx = (tt: number) => 60 + (tt / T) * 720, gy = (v: number) => 160 - ((v - lo) / (hi - lo)) * 140;
+    const gx = (tt: number) => 60 + ((tt - t0) / T) * 720, gy = (v: number) => 160 - ((v - lo) / (hi - lo)) * 140;
     if (lo < 0 && hi > 0) svgEl(graph, "line", { x1: 60, y1: gy(0), x2: 780, y2: gy(0), stroke: "var(--stv-line)" });
     svgEl(graph, "line", { x1: 60, y1: 160, x2: 780, y2: 160, stroke: "var(--stv-line)" });
     svgEl(graph, "line", { x1: 60, y1: 20, x2: 60, y2: 160, stroke: "var(--stv-line)" });
     svgEl(graph, "text", { x: 54, y: 24, "text-anchor": "end", fill: "var(--stv-muted)", "font-size": 11 }, fmt(hi));
     svgEl(graph, "text", { x: 54, y: 162, "text-anchor": "end", fill: "var(--stv-muted)", "font-size": 11 }, fmt(lo));
-    svgEl(graph, "text", { x: 780, y: 180, "text-anchor": "end", fill: "var(--stv-muted)", "font-size": 11 }, `time (s), 0 to ${fmt(T)}`);
-    list.forEach((ser, j) => {
+    svgEl(graph, "text", { x: 780, y: 180, "text-anchor": "end", fill: "var(--stv-muted)", "font-size": 11 }, `${scene.tLabel ?? "time (s)"}, ${fmt(t0)} to ${fmt(t0 + T)}`);
+    let legendX = 70;
+    list.forEach((ser) => {
       const pts = ser.values.map((v, n) => `${gx(scene.t[n])},${gy(v)}`);
       svgEl(graph, "polyline", { points: pts.join(" "), fill: "none", stroke: TONES[ser.tone], "stroke-width": 1.5, opacity: 0.25 });
       if (i > 0) svgEl(graph, "polyline", { points: pts.slice(0, i + 1).join(" "), fill: "none", stroke: TONES[ser.tone], "stroke-width": 2.5 });
-      svgEl(graph, "text", { x: 70 + j * 150, y: 14, fill: TONES[ser.tone], "font-size": 12, "font-weight": 600 }, `${ser.name}${ser.unit ? ` (${ser.unit})` : ""}`);
+      const label = `${ser.name}${ser.unit ? ` (${ser.unit})` : ""}`;
+      svgEl(graph, "text", { x: legendX, y: 14, fill: TONES[ser.tone], "font-size": 12, "font-weight": 600 }, label);
+      legendX += label.length * 7 + 24;
     });
     svgEl(graph, "line", { x1: gx(scene.t[i]), y1: 20, x2: gx(scene.t[i]), y2: 160, stroke: "var(--stv-muted)", "stroke-dasharray": "3 4" });
     telemetry.replaceChildren();
@@ -213,6 +230,85 @@ function mountCode(stage: HTMLElement, lesson: VisualLesson): SimView {
       }
       const nulls = labels.filter(([n, at]) => at === null && n !== "removed").map(([n]) => n);
       if (nulls.length) svgEl(svg, "text", { x: 10, y: 190, class: "stv-sys-note" }, `${nulls.join(", ")} = null`);
+      detail.textContent = `Step ${i} / ${steps} · ${f.detail}`;
+    };
+  } else if (lesson.moduleId === "sim-sorting") {
+    const trace = traceSort(s as SortSettings), n = (s as SortSettings).values.length;
+    steps = trace.frames.length;
+    const box = el(board, "div", "", "stv-scene");
+    const svg = svgRoot(box, 640, 260, "Array as bars");
+    const counts = el(board, "p", "", "stv-sim-frame");
+    const vals = (s as SortSettings).values, lo = Math.min(0, ...vals), hi = Math.max(1, ...vals), bw = 600 / n;
+    const y = (v: number) => 220 - ((v - lo) / (hi - lo)) * 190;
+    draw = (i) => {
+      const f = i > 0 ? trace.frames[i - 1] : { values: vals, active: [] as number[], event: "compare" as const, sorted: [] as number[], detail: "Ready." };
+      svg.replaceChildren();
+      svgEl(svg, "line", { x1: 20, y1: y(0), x2: 620, y2: y(0), stroke: "var(--stv-line)" });
+      f.values.forEach((v, k) => {
+        const on = f.active.includes(k), done = f.sorted.includes(k);
+        const fill = on ? (f.event === "compare" ? TONES[2] : TONES[1]) : done ? TONES[0] : "var(--stv-line)";
+        svgEl(svg, "rect", { x: 20 + k * bw + 4, y: Math.min(y(v), y(0)), width: bw - 8, height: Math.max(2, Math.abs(y(v) - y(0))), rx: 3, fill });
+        svgEl(svg, "text", { x: 20 + k * bw + bw / 2, y: 246, "text-anchor": "middle", class: "stv-sys-label" }, String(v));
+      });
+      const seen = trace.frames.slice(0, i);
+      counts.textContent = `Comparisons ${seen.filter((x) => x.event === "compare").length} · swaps ${seen.filter((x) => x.event === "swap").length}${(s as SortSettings).algorithm === "merge" ? ` · writes ${seen.filter((x) => x.event === "write").length}` : ""}`;
+      detail.textContent = `Step ${i} / ${steps} · ${f.detail}`;
+    };
+  } else if (lesson.moduleId === "sim-bst") {
+    const trace = traceBst(s as BstSettings), all = trace.nodes;
+    steps = trace.frames.length;
+    const box = el(board, "div", "", "stv-scene");
+    const order = el(board, "p", "", "stv-sim-frame");
+    // In-order rank gives each key its column, depth its row.
+    const rank = new Map([...all.map((n, i) => [n.key, i] as const)].sort((a, b) => a[0] - b[0]).map(([, i], r) => [i, r]));
+    const w = Math.max(420, all.length * 64), h = (trace.height + 1) * 70 + 20, svg = svgRoot(box, w, h, "Binary search tree");
+    const nx = (i: number) => 32 + (rank.get(i)! / Math.max(all.length - 1, 1)) * (w - 64), ny = (d: number) => 30 + d * 70;
+    draw = (i) => {
+      const f = i > 0 ? trace.frames[i - 1] : { nodes: [], path: [] as number[], visited: [] as number[], detail: "Empty tree." };
+      svg.replaceChildren();
+      for (const [k, n] of f.nodes.entries()) if (n.parent !== null) svgEl(svg, "line", { x1: nx(n.parent), y1: ny(f.nodes[n.parent].depth) + 18, x2: nx(k), y2: ny(n.depth) - 18, class: `stv-sys-edge${f.path.includes(k) && f.path.includes(n.parent) ? " is-on" : ""}` });
+      for (const [k, n] of f.nodes.entries()) {
+        const g = svgEl(svg, "g", { class: `stv-sys-state${f.visited.includes(k) ? " is-on" : ""}${f.path[f.path.length - 1] === k ? " is-current" : ""}` });
+        svgEl(g, "circle", { cx: nx(k), cy: ny(n.depth), r: 18, class: "stv-sys-box" });
+        svgEl(g, "text", { x: nx(k), y: ny(n.depth) + 5, "text-anchor": "middle", class: "stv-sys-label" }, String(n.key));
+      }
+      order.textContent = `Visited: ${f.visited.map((k) => f.nodes[k].key).join(", ") || "none yet"}`;
+      detail.textContent = `Step ${i} / ${steps} · ${f.detail}`;
+    };
+  } else if (lesson.moduleId === "sim-hash-table") {
+    const trace = traceHash(s as HashSettings), m = (s as HashSettings).size;
+    steps = trace.frames.length - 1;
+    const box = el(board, "div", "", "stv-scene");
+    const deepest = Math.max(1, ...trace.frames[trace.frames.length - 1].slots.map((x) => x.length));
+    const svg = svgRoot(box, Math.max(480, m * 52 + 20), 70 + deepest * 34, "Hash table slots");
+    draw = (i) => {
+      const f = trace.frames[i];
+      svg.replaceChildren();
+      f.slots.forEach((chain, k) => {
+        const x = 10 + k * 52;
+        svgEl(svg, "text", { x: x + 24, y: 16, "text-anchor": "middle", class: "stv-sys-index" }, `[${k}]`);
+        const g = svgEl(svg, "g", { class: `stv-sys-slot${f.active === k ? " is-current" : ""}${chain.length ? " is-on" : ""}` });
+        svgEl(g, "rect", { x, y: 24, width: 48, height: 30, rx: 5, class: "stv-sys-box" });
+        chain.forEach((key, j) => {
+          if (j) svgEl(svg, "rect", { x, y: 24 + j * 34, width: 48, height: 30, rx: 5, class: "stv-sys-box" });
+          svgEl(svg, "text", { x: x + 24, y: 44 + j * 34, "text-anchor": "middle", class: "stv-sys-label" }, String(key));
+        });
+      });
+      detail.textContent = `Step ${i} / ${steps} · ${f.detail}`;
+    };
+  } else if (lesson.moduleId === "sim-dp") {
+    const d = s as DpSettings, trace = traceDp(d);
+    steps = trace.frames.length - 1;
+    const wrap = el(board, "div", "", "stv-sys-scroll");
+    draw = (i) => {
+      const f = trace.frames[i];
+      wrap.replaceChildren();
+      const table = el(wrap, "table", "", "stv-sys-timeline");
+      const head = el(table, "tr"); el(head, "th", ""); el(head, "th", "∅"); for (const ch of d.second) el(head, "th", ch);
+      f.table.forEach((row, r) => {
+        const tr = el(table, "tr"); el(tr, "th", r ? d.first[r - 1] : "∅");
+        row.forEach((v, c) => { const td = el(tr, "td", v === null ? "" : String(v)); if (f.cell && f.cell[0] === r && f.cell[1] === c) td.className = "stv-sim-cell-on"; });
+      });
       detail.textContent = `Step ${i} / ${steps} · ${f.detail}`;
     };
   } else {

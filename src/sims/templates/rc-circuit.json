@@ -1,0 +1,17 @@
+{
+  "id": "sim-rc-circuit", "version": "1.0.0", "kit": "physics", "section": "physics", "title": "RC circuit",
+  "teaches": ["Charging and discharging a capacitor through a resistor", "The time constant τ = RC", "Exponential growth and decay of voltage and current"],
+  "summary": "a battery, resistor and capacitor in series, charging from empty or discharging from full; plots capacitor and resistor voltage, current or charge over five time constants",
+  "params": {
+    "emf": { "type": "number", "unit": "V", "min": 1, "max": 24, "default": 9, "label": "Battery voltage" },
+    "resistance": { "type": "number", "unit": "kΩ", "min": 0.1, "max": 100, "default": 10, "label": "Resistance", "control": true },
+    "capacitance": { "type": "number", "unit": "µF", "min": 1, "max": 1000, "default": 100, "label": "Capacitance", "control": true },
+    "mode": { "type": "enum", "values": ["charge", "discharge"], "default": "charge", "label": "Charge or discharge" }
+  },
+  "observables": ["voltage", "current", "charge"],
+  "assessments": {
+    "time-constant": { "ask": "Predict the time constant in seconds for {resistance} kΩ and {capacitance} µF.", "unit": "s", "tolerance": 0.02 },
+    "voltage-at-tau": { "ask": "Predict the capacitor voltage in volts one time constant after the start ({mode}, battery {emf} V).", "unit": "V", "tolerance": 0.02 }
+  },
+  "export": ["python"]
+}

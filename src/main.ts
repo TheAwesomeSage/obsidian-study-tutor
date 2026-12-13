@@ -16,7 +16,7 @@ import { PythonRunner, browserPyPorts } from "./coderun-python";
 import { NativeRunner } from "./coderun-native";
 import { TutorView, VIEW_TYPE } from "./view";
 import { courseExpansions, courseLessons, courseSources } from "./tutoring-adapters";
-import { SavedActivityModal, configureVisualRuntime } from "./visuals/obsidian";
+import { SavedActivityModal, SimLibraryModal, configureSimExport, configureVisualRuntime } from "./visuals/obsidian";
 import { join } from "path";
 import { existsSync, promises as fsp, readFileSync } from "fs";
 import { createHash } from "crypto";
@@ -192,6 +192,7 @@ export default class StudyTutorPlugin extends Plugin {
     const adapter = this.app.vault.adapter as unknown as {getBasePath?:()=>string};
     const pluginDir = adapter.getBasePath && this.manifest.dir ? join(adapter.getBasePath(), this.manifest.dir) : "";
     if (pluginDir) configureVisualRuntime(this.app, pluginDir);
+    configureSimExport(this.app, () => `${this.data?.settings?.root || "Tutor"}/Simulations`);
     // SymPy ships in the plugin folder; the worker is given those files instead of downloading them.
     const bundled = !!pluginDir && existsSync(join(pluginDir, "pyodide", "bundle.json"));
     if (bundled) this.sympy.useBundle(() => readSympyBundle(join(pluginDir, "pyodide")));
@@ -247,6 +248,7 @@ export default class StudyTutorPlugin extends Plugin {
     this.addCommand({ id: "home", name: "Open home screen", callback: async () => (await this.activateView())?.go("home") });
     this.addCommand({ id: "review", name: "Review due flashcards", callback: async () => (await this.activateView())?.go("review") });
     this.addCommand({ id: "graph", name: "Open knowledge graph", callback: async () => (await this.activateView())?.go("graph") });
+    this.addCommand({ id: "simulation-library", name: "Open simulation library", callback: () => new SimLibraryModal(this.app).open() });
     this.addCommand({ id: "open-saved-activity", name: "Open saved visual lesson", callback: () => new SavedActivityModal(this.app).open() });
     this.addSettingTab(new TutorSettingTab(this.app, this));
 

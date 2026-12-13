@@ -1,0 +1,18 @@
+{
+  "id": "sim-dice", "version": "1.0.0", "kit": "maths", "section": "maths", "title": "Dice and probability",
+  "teaches": ["Probability distribution of the sum of dice", "Law of large numbers: experimental share approaches probability", "Expected value"],
+  "summary": "rolls one to three fair dice many times with a seeded generator, building a histogram of sums beside the exact probabilities; plots the share of rolls hitting a target sum",
+  "params": {
+    "dice": { "type": "integer", "unit": "", "min": 1, "max": 3, "default": 2, "label": "Number of dice" },
+    "sides": { "type": "integer", "unit": "", "min": 4, "max": 20, "default": 6, "label": "Sides per die" },
+    "rolls": { "type": "integer", "unit": "", "min": 10, "max": 5000, "default": 600, "label": "Rolls", "control": true },
+    "target": { "type": "integer", "unit": "", "min": 1, "max": 60, "default": 7, "label": "Target sum" },
+    "seed": { "type": "integer", "unit": "", "min": 1, "max": 99999, "default": 42, "label": "Random seed", "control": true }
+  },
+  "observables": ["target-share"],
+  "assessments": {
+    "probability": { "ask": "Predict the probability that {dice} fair {sides}-sided dice sum to {target}.", "unit": "", "tolerance": 0.01 },
+    "expected-sum": { "ask": "Predict the expected (average) sum of {dice} fair {sides}-sided dice.", "unit": "", "tolerance": 0.001 }
+  },
+  "export": ["python"]
+}

@@ -1,0 +1,20 @@
+{
+  "id": "sim-waves", "version": "1.0.0", "kit": "physics", "section": "physics", "title": "Waves and superposition",
+  "teaches": ["Wave speed v = fλ", "Superposition and interference of two waves", "Standing waves, nodes and antinodes"],
+  "summary": "two sinusoidal waves of the same wavelength and frequency on one string, travelling the same way or opposite ways with a phase difference; the string shows their sum; plots the displacement at a probe point",
+  "params": {
+    "amplitude1": { "type": "number", "unit": "m", "min": 0, "max": 2, "default": 0.5, "label": "Amplitude of wave 1", "control": true },
+    "amplitude2": { "type": "number", "unit": "m", "min": 0, "max": 2, "default": 0.5, "label": "Amplitude of wave 2", "control": true },
+    "wavelength": { "type": "number", "unit": "m", "min": 0.1, "max": 20, "default": 2, "label": "Wavelength" },
+    "frequency": { "type": "number", "unit": "Hz", "min": 0.1, "max": 20, "default": 1, "label": "Frequency" },
+    "direction2": { "type": "enum", "values": ["same", "opposite"], "default": "opposite", "label": "Direction of wave 2" },
+    "phase": { "type": "number", "unit": "°", "min": 0, "max": 360, "default": 0, "label": "Phase of wave 2", "control": true },
+    "probe": { "type": "number", "unit": "m", "min": 0, "max": 40, "default": 0.5, "label": "Probe position" }
+  },
+  "observables": ["probe-displacement", "both-waves"],
+  "assessments": {
+    "wave-speed": { "ask": "Predict the wave speed in m/s for wavelength {wavelength} m and frequency {frequency} Hz.", "unit": "m/s", "tolerance": 0.02 },
+    "node-spacing": { "ask": "Two equal waves of wavelength {wavelength} m travel in opposite directions. Predict the distance in metres between neighbouring nodes.", "unit": "m", "tolerance": 0.02 }
+  },
+  "export": ["python"]
+}

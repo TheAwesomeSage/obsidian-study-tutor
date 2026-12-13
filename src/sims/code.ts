@@ -135,3 +135,139 @@ export function traceGraph(s: GraphSettings): GraphTrace {
   snap(null, [], null, `Visited ${order.join(", ")}`);
   return { frames, order, dist };
 }
+
+// ----- Sorting -----
+export type SortAlgorithm = "bubble" | "insertion" | "selection" | "merge" | "quick";
+export interface SortSettings { algorithm: SortAlgorithm; values: number[] }
+export interface SortFrame { values: number[]; active: number[]; event: "compare" | "swap" | "write" | "done"; sorted: number[]; detail: string }
+export interface SortTrace { frames: SortFrame[]; comparisons: number; swaps: number; writes: number; final: number[] }
+
+/** Counts every comparison between two elements, every swap, and every write into the array (merge sort writes, it does not swap). */
+export function traceSort(s: SortSettings): SortTrace {
+  const a = s.values.slice(), frames: SortFrame[] = [], done = new Set<number>();
+  let comparisons = 0, swaps = 0, writes = 0;
+  const snap = (event: SortFrame["event"], active: number[], detail: string) => frames.push({ values: a.slice(), active, event, sorted: [...done], detail });
+  const less = (i: number, j: number) => { comparisons++; snap("compare", [i, j], `compare a[${i}] = ${a[i]} with a[${j}] = ${a[j]}`); return a[i] < a[j]; };
+  const swap = (i: number, j: number) => { if (i === j) return; [a[i], a[j]] = [a[j], a[i]]; swaps++; snap("swap", [i, j], `swap a[${i}] and a[${j}]`); };
+  const n = a.length;
+  switch (s.algorithm) {
+    case "bubble":
+      for (let end = n - 1; end > 0; end--) { for (let i = 0; i < end; i++) if (less(i + 1, i)) swap(i, i + 1); done.add(end); }
+      break;
+    case "insertion":
+      for (let i = 1; i < n; i++) for (let j = i; j > 0 && less(j, j - 1); j--) swap(j, j - 1);
+      break;
+    case "selection":
+      for (let i = 0; i < n - 1; i++) { let m = i; for (let j = i + 1; j < n; j++) if (less(j, m)) m = j; swap(i, m); done.add(i); }
+      break;
+    case "merge": {
+      const sort = (lo: number, hi: number) => {
+        if (hi - lo < 2) return;
+        const mid = (lo + hi) >> 1; sort(lo, mid); sort(mid, hi);
+        const merged: number[] = []; let i = lo, j = mid;
+        while (i < mid && j < hi) merged.push(less(j, i) ? a[j++] : a[i++]);
+        while (i < mid) merged.push(a[i++]);
+        while (j < hi) merged.push(a[j++]);
+        merged.forEach((v, k) => { a[lo + k] = v; writes++; snap("write", [lo + k], `write ${v} to a[${lo + k}]`); });
+      };
+      sort(0, n);
+      break;
+    }
+    case "quick": {
+      // Lomuto partition with the last element as the pivot.
+      const sort = (lo: number, hi: number) => {
+        if (lo >= hi) { if (lo === hi) done.add(lo); return; }
+        let p = lo;
+        for (let j = lo; j < hi; j++) if (less(j, hi)) { swap(p, j); p++; }
+        swap(p, hi); done.add(p);
+        sort(lo, p - 1); sort(p + 1, hi);
+      };
+      sort(0, n - 1);
+      break;
+    }
+  }
+  for (let i = 0; i < n; i++) done.add(i);
+  snap("done", [], `sorted with ${comparisons} comparisons, ${swaps} swaps${writes ? `, ${writes} writes` : ""}`);
+  return { frames, comparisons, swaps, writes, final: a };
+}
+
+// ----- Binary search trees -----
+export type Traversal = "inorder" | "preorder" | "postorder" | "level-order";
+export interface BstSettings { keys: number[]; traversal: Traversal }
+export interface BstNode { key: number; left: number | null; right: number | null; depth: number; parent: number | null }
+export interface BstFrame { nodes: BstNode[]; path: number[]; visited: number[]; detail: string }
+export interface BstTrace { frames: BstFrame[]; order: number[]; height: number; nodes: BstNode[] }
+
+/** Inserts the keys in order (a repeated key is ignored), then walks the chosen traversal. */
+export function traceBst(s: BstSettings): BstTrace {
+  const nodes: BstNode[] = [], frames: BstFrame[] = [], visited: number[] = [];
+  const snap = (path: number[], detail: string) => frames.push({ nodes: nodes.map((x) => ({ ...x })), path, visited: [...visited], detail });
+  for (const key of s.keys) {
+    if (!nodes.length) { nodes.push({ key, left: null, right: null, depth: 0, parent: null }); snap([0], `insert ${key} as the root`); continue; }
+    let at = 0; const path = [0];
+    for (;;) {
+      const n = nodes[at];
+      if (key === n.key) { snap(path.slice(), `${key} is already in the tree`); break; }
+      const side = key < n.key ? "left" : "right";
+      if (n[side] === null) { nodes.push({ key, left: null, right: null, depth: n.depth + 1, parent: at }); n[side] = nodes.length - 1; path.push(nodes.length - 1); snap(path, `insert ${key} as the ${side} child of ${n.key}`); break; }
+      at = n[side]!; path.push(at);
+    }
+  }
+  const order: number[] = [];
+  const visit = (i: number) => { order.push(nodes[i].key); visited.push(i); snap([i], `visit ${nodes[i].key}`); };
+  const walk = (i: number | null) => {
+    if (i === null) return;
+    if (s.traversal === "preorder") visit(i);
+    walk(nodes[i].left);
+    if (s.traversal === "inorder") visit(i);
+    walk(nodes[i].right);
+    if (s.traversal === "postorder") visit(i);
+  };
+  if (s.traversal === "level-order") { const q = nodes.length ? [0] : []; while (q.length) { const i = q.shift()!; visit(i); for (const c of [nodes[i].left, nodes[i].right]) if (c !== null) q.push(c); } }
+  else walk(nodes.length ? 0 : null);
+  return { frames, order, height: Math.max(0, ...nodes.map((x) => x.depth)), nodes };
+}
+
+// ----- Hash tables -----
+export type HashMethod = "linear-probing" | "chaining";
+export interface HashSettings { keys: number[]; size: number; method: HashMethod }
+export interface HashFrame { slots: number[][]; active: number | null; detail: string }
+export interface HashTrace { frames: HashFrame[]; slotOf: Record<string, number>; collisions: number }
+
+/** h(k) = k mod size (made non-negative). A collision is each time a key meets an occupied slot. */
+export function traceHash(s: HashSettings): HashTrace {
+  const slots: number[][] = Array.from({ length: s.size }, () => []), frames: HashFrame[] = [], slotOf: Record<string, number> = {};
+  let collisions = 0;
+  const snap = (active: number | null, detail: string) => frames.push({ slots: slots.map((x) => x.slice()), active, detail });
+  snap(null, `Empty table of ${s.size} slots; h(k) = k mod ${s.size}`);
+  for (const k of s.keys) {
+    let i = ((k % s.size) + s.size) % s.size;
+    snap(i, `h(${k}) = ${i}`);
+    if (s.method === "chaining") { if (slots[i].length) collisions++; slots[i].push(k); slotOf[k] = i; snap(i, `${slots[i].length > 1 ? "collision: " : ""}add ${k} to the chain in slot ${i}`); continue; }
+    while (slots[i].length) { collisions++; const next = (i + 1) % s.size; snap(i, `slot ${i} is taken by ${slots[i][0]}: try slot ${next}`); i = next; }
+    slots[i].push(k); slotOf[k] = i; snap(i, `put ${k} in slot ${i}`);
+  }
+  return { frames, slotOf, collisions };
+}
+
+// ----- Dynamic programming -----
+export type DpProblem = "lcs" | "edit-distance";
+export interface DpSettings { problem: DpProblem; first: string; second: string }
+export interface DpFrame { table: (number | null)[][]; cell: [number, number] | null; detail: string }
+export interface DpTrace { frames: DpFrame[]; answer: number }
+
+/** Fills the table row by row. LCS: longest common subsequence length. Edit distance: insertions, deletions and substitutions, each costing 1. */
+export function traceDp(s: DpSettings): DpTrace {
+  const a = s.first, b = s.second, frames: DpFrame[] = [];
+  const t: (number | null)[][] = Array.from({ length: a.length + 1 }, () => new Array(b.length + 1).fill(null));
+  const snap = (cell: [number, number] | null, detail: string) => frames.push({ table: t.map((r) => r.slice()), cell, detail });
+  for (let i = 0; i <= a.length; i++) t[i][0] = s.problem === "lcs" ? 0 : i;
+  for (let j = 0; j <= b.length; j++) t[0][j] = s.problem === "lcs" ? 0 : j;
+  snap(null, s.problem === "lcs" ? "First row and column: 0 (nothing in common with an empty string)" : "First row and column: the distance from an empty string is the length");
+  for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+    const same = a[i - 1] === b[j - 1], up = t[i - 1][j]!, left = t[i][j - 1]!, diag = t[i - 1][j - 1]!;
+    if (s.problem === "lcs") { t[i][j] = same ? diag + 1 : Math.max(up, left); snap([i, j], same ? `${a[i - 1]} = ${b[j - 1]}: diagonal + 1 = ${t[i][j]}` : `${a[i - 1]} ≠ ${b[j - 1]}: max(above, left) = ${t[i][j]}`); }
+    else { t[i][j] = same ? diag : 1 + Math.min(up, left, diag); snap([i, j], same ? `${a[i - 1]} = ${b[j - 1]}: copy the diagonal, ${t[i][j]}` : `${a[i - 1]} ≠ ${b[j - 1]}: 1 + min(delete, insert, substitute) = ${t[i][j]}`); }
+  }
+  return { frames, answer: t[a.length][b.length]! };
+}

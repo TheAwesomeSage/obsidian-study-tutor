@@ -3,7 +3,9 @@ import assert from "node:assert/strict";
 import { SIM_TEMPLATES, SIM_DESCRIPTORS, defaultSettings, settingsSchema, simTemplate } from "../src/sims/template";
 import { simAnswer, simMatches, simQuestion, validateSimSettings, physicsScene } from "../src/sims/spec";
 import { collisionResult, dragRun, escapeSpeed, integrate, orbitPeriod, orbitRun, oscillatorPeriod, pendulumPeriod, rangeNoDrag, rangeWithDrag, rk4, terminalSpeed, upwardCrossings } from "../src/sims/physics";
-import { traceGraph, traceList, traceRecursion } from "../src/sims/code";
+import { traceBst, traceDp, traceGraph, traceHash, traceList, traceRecursion, traceSort } from "../src/sims/code";
+import { fieldAt, forceBetween, inclineAcceleration, rcTau, rcVoltage, waveAt, waveSpeed } from "../src/sims/physics";
+import { determinant, diceDistribution, diceProbability, diceRolls, exactIntegral, mulberry32, newtonIterates, newtonRoot, riemannSum, taylorValue } from "../src/sims/maths";
 import { assessLesson, listModuleDescriptors, questionFor, validateLesson } from "../src/visuals/registry";
 import { FIXTURES } from "../src/visuals/fixtures";
 import { ollamaSchema, validateJson } from "../src/jsonschema";
@@ -13,7 +15,8 @@ const near = (a: number, b: number, rel: number, what = "") => assert.ok(Math.ab
 const settings = (id: string, over: JsonObject = {}): JsonObject => ({ ...defaultSettings(simTemplate(id)!), ...over });
 
 test("every template is well formed, and its defaults pass every check for every assessment", () => {
-  assert.equal(SIM_TEMPLATES.length, 8);
+  assert.equal(SIM_TEMPLATES.length, 21);
+  assert.deepEqual([...new Set(SIM_TEMPLATES.map((t) => t.section))], ["physics", "maths", "code"]);
   for (const t of SIM_TEMPLATES) {
     assert.match(t.id, /^sim-[a-z-]+$/);
     assert.ok(t.observables.length && Object.keys(t.assessments).length && t.teaches.length, t.id);
@@ -41,7 +44,7 @@ test("simulation descriptors join the catalogue with schemas the local model can
 
 test("all simulation fixtures validate and ask the template's own question", () => {
   const sims = Object.values(FIXTURES).filter((l) => l.moduleId.startsWith("sim-"));
-  assert.equal(sims.length, 8);
+  assert.equal(sims.length, 21);
   for (const l of sims) {
     assert.deepEqual(validateLesson(l), { valid: true, lesson: l });
     assert.equal(questionFor(l), simQuestion(l));
@@ -180,7 +183,7 @@ test("the checks reject settings outside the template, and marking uses the kit'
 });
 
 test("every physics scene stays finite across the edges of its ranges", () => {
-  for (const t of SIM_TEMPLATES.filter((x) => x.kit === "physics")) {
+  for (const t of SIM_TEMPLATES.filter((x) => x.kit !== "code")) {
     for (const edge of ["min", "max"] as const) {
       const s = defaultSettings(t);
       for (const [k, p] of Object.entries(t.params)) if (p.type === "number") s[k] = p[edge];
@@ -192,4 +195,146 @@ test("every physics scene stays finite across the edges of its ranges", () => {
       if (!errors.length) for (const list of Object.values(physicsScene(t.id, s).series)) for (const ser of list) assert.ok(ser.values.every(Number.isFinite), `${t.id} ${edge}`);
     }
   }
+});
+
+test("RC circuit: integrated voltage follows the exponential; one τ reaches 63% (charging) or 37% (discharging)", () => {
+  const s = { emf: 9, resistance: 10, capacitance: 100, mode: "charge" as const };
+  near(rcTau(s), 1, 1e-12, "τ");
+  near(rcVoltage(s, 1), 9 * (1 - Math.exp(-1)), 1e-12);
+  near(rcVoltage({ ...s, mode: "discharge" }, 1), 9 * Math.exp(-1), 1e-12);
+  const scene = physicsScene("sim-rc-circuit", { ...s, show: "voltage" });
+  scene.t.forEach((t, i) => assert.ok(Math.abs(scene.series.voltage[0].values[i] - rcVoltage(s, t)) < 1e-6, `t=${t}`));
+});
+
+test("waves: v = fλ, and two equal opposite waves leave nodes every half wavelength", () => {
+  const s = { amplitude1: 0.5, amplitude2: 0.5, wavelength: 2, frequency: 3, direction2: "opposite" as const, phase: 0, probe: 0.5 };
+  assert.equal(waveSpeed(s), 6);
+  for (const t of [0, 0.07, 0.31]) { assert.ok(Math.abs(waveAt(s, 1, t).y) < 1e-12, "node at λ/2"); near(Math.abs(waveAt(s, 0.5, 0).y), 1, 1e-12, "antinode"); }
+  assert.match(validateSimSettings("sim-waves", "node-spacing", { ...s, direction2: "same", show: "both-waves" }).map((e) => e.message).join(), /opposite/);
+});
+
+test("charges: Coulomb's law and the superposed field at the midpoint", () => {
+  const s = { q1: 2, q2: -3, separation: 0.5 };
+  near(forceBetween(s), 8.9875517923e9 * 6e-12 / 0.25, 1e-12);
+  const E = fieldAt(s, { x: 0, y: 0 });
+  near(E.x, 8.9875517923e9 * (2e-6 + 3e-6) / 0.0625, 1e-12, "both push the field to the right");
+  assert.ok(Math.abs(E.y) < 1e-6);
+  assert.match(validateSimSettings("sim-charges", "force-between", settings("sim-charges", { q2: 0 })).map((e) => e.message).join(), /non-zero/);
+});
+
+test("inclined plane: a = g(sin θ − μk cos θ) when tan θ > μs, otherwise it stays put", () => {
+  const s = { angle: 30, mass: 2, muStatic: 0.4, muKinetic: 0.25, gravity: 9.81, length: 4 };
+  near(inclineAcceleration(s), 9.81 * (0.5 - 0.25 * Math.cos(Math.PI / 6)), 1e-12);
+  assert.equal(inclineAcceleration({ ...s, angle: 20 }), 0);
+  const scene = physicsScene("sim-incline", { ...s, show: "energy" });
+  const e = scene.series.energy, last = scene.t.length - 1;
+  near(e[0].values[last] + e[1].values[last], e[2].values[last], 1e-9, "kinetic + friction = potential lost");
+});
+
+test("Riemann sums: hand-computed values, the exact integral, and convergence", () => {
+  const s = { function: "x^2" as const, a: 0, b: 2, rule: "left" as const };
+  near(riemannSum(s, 8), 0.25 ** 3 * 140, 1e-12, "left, n = 8");
+  near(exactIntegral(s), 8 / 3, 1e-12);
+  near(riemannSum({ ...s, rule: "midpoint" }, 4), 8 / 3 - 2 / (3 * 16), 1e-12, "midpoint error is −(b−a)h²f″/24");
+  near(riemannSum({ ...s, rule: "trapezoid" }, 4), 8 / 3 + 2 / (3 * 8), 1e-12, "trapezoid error is +(b−a)h²f″/12");
+  near(exactIntegral({ function: "1/x", a: 1, b: Math.E }), 1, 1e-12);
+  assert.match(validateSimSettings("sim-riemann", "sum", settings("sim-riemann", { function: "1/x", a: -1, b: 1 })).map((e) => e.message).join(), /must not contain 0/);
+});
+
+test("Newton's method: √2 from 1, the Dottie number, and a flat start refused", () => {
+  const s = { function: "x^2 - c" as const, c: 2, x0: 1, iterations: 5 };
+  assert.equal(newtonIterates(s)[1], 1.5);
+  near(newtonRoot(s), Math.SQRT2, 1e-12);
+  near(newtonRoot({ function: "cos(x) - x", c: 0, x0: 1, iterations: 5 }), 0.7390851332151607, 1e-12);
+  assert.match(validateSimSettings("sim-newton", "x1", settings("sim-newton", { x0: 0 })).map((e) => e.message).join(), /breaks down/);
+});
+
+test("Taylor polynomials match known partial sums and converge", () => {
+  near(taylorValue("sin(x)", 7, 2), 2 - 8 / 6 + 32 / 120 - 128 / 5040, 1e-12);
+  near(taylorValue("exp(x)", 15, 1), Math.E, 1e-12);
+  near(taylorValue("ln(1+x)", 3, 0.5), 0.5 - 0.125 + 0.125 / 3, 1e-12);
+  near(taylorValue("cos(x)", 14, 3), Math.cos(3), 1e-5);
+});
+
+test("matrices and dice: determinant, exact dice probabilities, seeded rolls", () => {
+  assert.equal(determinant({ a: 1, b: 1, c: 0, d: 2 }), 2);
+  near(diceProbability({ dice: 2, sides: 6, rolls: 10, target: 7, seed: 1 }), 1 / 6, 1e-12);
+  near(diceProbability({ dice: 3, sides: 6, rolls: 10, target: 10, seed: 1 }), 27 / 216, 1e-12);
+  near(diceDistribution({ dice: 3, sides: 8 }).reduce((a, b) => a + b, 0), 1, 1e-12);
+  assert.deepEqual(diceRolls({ dice: 2, sides: 6, rolls: 20, target: 7, seed: 9 }), diceRolls({ dice: 2, sides: 6, rolls: 20, target: 7, seed: 9 }));
+  const r = mulberry32(1); assert.ok(Array.from({ length: 1000 }, r).every((x) => x >= 0 && x < 1));
+  const rolls = diceRolls({ dice: 2, sides: 6, rolls: 5000, target: 7, seed: 3 });
+  assert.ok(Math.abs(rolls.filter((x) => x === 7).length / 5000 - 1 / 6) < 0.02, "the share approaches 1/6");
+});
+
+test("sorting: every algorithm sorts, with the comparison counts the textbook gives", () => {
+  const values = [5, 2, 9, 1, 7, 3];
+  for (const algorithm of ["bubble", "insertion", "selection", "merge", "quick"] as const) assert.deepEqual(traceSort({ algorithm, values }).final, [1, 2, 3, 5, 7, 9], algorithm);
+  assert.equal(traceSort({ algorithm: "bubble", values }).comparisons, 15);
+  assert.equal(traceSort({ algorithm: "selection", values }).comparisons, 15);
+  assert.equal(traceSort({ algorithm: "insertion", values: [1, 2, 3, 4, 5] }).comparisons, 4, "already sorted: n − 1");
+  assert.equal(traceSort({ algorithm: "insertion", values: [5, 4, 3, 2, 1] }).swaps, 10, "reversed: n(n−1)/2 swaps");
+  assert.equal(traceSort({ algorithm: "merge", values }).swaps, 0);
+  assert.match(validateSimSettings("sim-sorting", "swaps", settings("sim-sorting", { algorithm: "merge" })).map((e) => e.message).join(), /writes/);
+});
+
+test("binary search trees, hash tables and DP tables give hand-checked answers", () => {
+  const keys = [50, 30, 70, 20, 40, 60, 80];
+  assert.deepEqual(traceBst({ keys, traversal: "preorder" }).order, [50, 30, 20, 40, 70, 60, 80]);
+  assert.deepEqual(traceBst({ keys, traversal: "inorder" }).order, [20, 30, 40, 50, 60, 70, 80]);
+  assert.deepEqual(traceBst({ keys, traversal: "postorder" }).order, [20, 40, 30, 60, 80, 70, 50]);
+  assert.deepEqual(traceBst({ keys, traversal: "level-order" }).order, keys);
+  assert.equal(traceBst({ keys, traversal: "inorder" }).height, 2);
+  assert.equal(traceBst({ keys: [1, 2, 3, 4], traversal: "inorder" }).height, 3, "sorted input makes a chain");
+  const h = traceHash({ keys: [12, 44, 13, 88, 23, 94, 11], size: 11, method: "linear-probing" });
+  assert.deepEqual([h.collisions, h.slotOf[11]], [11, 5]);
+  const c = traceHash({ keys: [12, 44, 13, 88, 23, 94, 11], size: 11, method: "chaining" });
+  assert.deepEqual([c.collisions, c.slotOf[88], c.slotOf[11]], [3, 0, 0]);
+  assert.equal(traceDp({ problem: "lcs", first: "ABCBDAB", second: "BDCABA" }).answer, 4);
+  assert.equal(traceDp({ problem: "edit-distance", first: "KITTEN", second: "SITTING" }).answer, 3);
+  assert.match(validateSimSettings("sim-hash-table", "collisions", settings("sim-hash-table", { size: 5 })).map((e) => e.message).join(), /at least as many slots/);
+  assert.match(validateSimSettings("sim-dp", "answer", settings("sim-dp", { first: "abc" })).map((e) => e.message).join(), /pattern|match/);
+});
+
+test("the Python export runs on its own and gives the plugin's answers", async (t) => {
+  const { spawnSync } = await import("node:child_process");
+  const fs = await import("node:fs");
+  const os = await import("node:os");
+  const path = await import("node:path");
+  const { pythonExport } = await import("../src/sims/export");
+  if (spawnSync("python3", ["--version"]).status !== 0) { t.skip("python3 is not installed"); return; }
+  const lessons: VisualLesson[] = [];
+  for (const tpl of SIM_TEMPLATES) for (const a of Object.keys(tpl.assessments)) lessons.push({ schemaVersion: 1, moduleId: tpl.id, moduleVersion: tpl.version, objective: "x", sourceRefs: [], settings: defaultSettings(tpl), assetIds: [], assessmentId: a, predictionQuestion: "", hint: "" });
+  for (const f of Object.values(FIXTURES)) if (simTemplate(f.moduleId)) lessons.push(f);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "sim-export-"));
+  try {
+    for (const lesson of lessons) {
+      for (const f of pythonExport(lesson)) fs.writeFileSync(path.join(dir, f.name), f.text);
+      const run = spawnSync("python3", ["sim.py", "--answers"], { cwd: dir, encoding: "utf8" });
+      const what = `${lesson.moduleId}/${lesson.assessmentId}`;
+      assert.equal(run.status, 0, `${what}: ${run.stderr}`);
+      const got = (JSON.parse(run.stdout) as { answers: Record<string, unknown> }).answers[lesson.assessmentId];
+      const want = simAnswer(lesson as never);
+      if (typeof want === "number") {
+        if (!Number.isFinite(want)) continue;
+        assert.equal(typeof got, "number", `${what}: Python gave ${JSON.stringify(got)}`);
+        assert.ok(Math.abs((got as number) - want) <= Math.max(1e-6 * Math.abs(want), 1e-9), `${what}: Python ${got} vs plugin ${want}`);
+      } else assert.deepEqual(got, want, what);
+    }
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the library opens every simulation from built-in settings, with no model", async () => {
+  const { libraryLesson, pythonExport, exportFolderName } = await import("../src/sims/export");
+  const names = new Set<string>();
+  for (const t of SIM_TEMPLATES) for (const a of Object.keys(t.assessments)) {
+    const lesson = libraryLesson(t, a);
+    const check = validateLesson(lesson);
+    assert.ok(check.valid, `${t.id}/${a}: ${check.valid ? "" : JSON.stringify(check.errors)}`);
+    assert.doesNotMatch(lesson.predictionQuestion, /\{\w+\}/, `${t.id}/${a}`);
+    const files = pythonExport(lesson).map((f) => f.name);
+    assert.deepEqual(files.sort(), ["README.md", "code.py", "kit.py", "maths.py", "physics.py", "requirements.txt", "settings.json", "sim.py"]);
+    names.add(exportFolderName(lesson));
+  }
+  assert.equal(names.size, SIM_TEMPLATES.length, "each simulation exports to its own folder name");
 });

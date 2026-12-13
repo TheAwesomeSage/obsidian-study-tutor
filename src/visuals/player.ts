@@ -19,6 +19,7 @@ export async function mountPlayer(host: HTMLElement, value: unknown, options: Pl
   }
   const lesson = valid.lesson;
   let destroyed = false, playing = false, position = 0, lastTime = 0, frame = 0, predicted = false, hintsUsed = false, completed = false, inView = true;
+  let exportButton: HTMLButtonElement | null = null;
   const emit = (event: PlayerEvent) => { if (!destroyed) options.onEvent?.(event); };
   const reduced = window.matchMedia?.("(prefers-reduced-motion: reduce)");
   const eyebrow = el(root, "div", "LOCAL ACTIVITY  /  " + lesson.moduleId.replace(/-/g, " ").toUpperCase(), "stv-eyebrow");
@@ -137,6 +138,8 @@ export async function mountPlayer(host: HTMLElement, value: unknown, options: Pl
     render = () => view.render(Math.min(duration, position));
     resetModule = () => { view.reset(); duration = view.steps; pace = view.pace; stepSize = view.stepSize; };
     lockAttempt = view.lock; completedResponse = view.response; answerSpec = view.answer;
+    // Writes the current settings, sliders included, as a Python project. No model is involved.
+    if (options.onExport) { const exportTo = options.onExport; exportButton = button(toolbar, "Export as Python", () => exportTo(structuredClone(lesson))); exportButton.title = "Save a runnable Python version of this simulation to your vault"; }
   } else if (isSystemsModule(lesson.moduleId)) {
     const view = mountSystems(stage, controls, lesson, { step: () => step?.click(), settings: () => { duration = view.steps; settings(); } });
     duration = view.steps; pace = 1;
@@ -162,6 +165,7 @@ export async function mountPlayer(host: HTMLElement, value: unknown, options: Pl
       playing=true;play!.textContent="Pause";lastTime=performance.now();emit({version:1,type:"play",position});frame=requestAnimationFrame(tick);
     }); play.disabled=true;
     step=button(toolbar,"Step",()=>{ if (!predicted || completed) return;pause();lockAttempt();advance(lesson.moduleId==="projectile"?duration/20:stepSize);emit({version:1,type:"step",position}); });step.disabled=true;
+    if (exportButton) toolbar.append(exportButton);
     if(reduced?.matches) el(side,"p","Reduced motion: Play advances one step. No automatic animation.","stv-caption");
   }
   button(toolbar,"Reset",()=>{pause();position=0;completed=false;predicted=false;prediction.disabled=false;prediction.value="";commit.disabled=false;controls.disabled=true;if(play)play.disabled=true;if(step)step.disabled=true;resetModule();render();status.textContent="Save a fresh prediction to try again.";emit({version:1,type:"reset",position});});

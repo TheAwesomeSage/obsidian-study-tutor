@@ -1,0 +1,16 @@
+{
+  "id": "sim-hash-table", "version": "1.0.0", "kit": "code", "section": "code", "title": "Hash tables",
+  "teaches": ["Hashing with k mod m", "Collisions, linear probing and separate chaining", "Load factor and clustering"],
+  "summary": "inserts up to 12 integer keys into a table of m slots with h(k) = k mod m, resolving collisions by linear probing or chaining, step by step",
+  "params": {
+    "keys": { "type": "intArray", "min": 0, "max": 999, "minItems": 1, "maxItems": 12, "default": [12, 44, 13, 88, 23, 94, 11], "label": "Keys in insertion order" },
+    "size": { "type": "integer", "unit": "", "min": 3, "max": 17, "default": 11, "label": "Table size m" },
+    "method": { "type": "enum", "values": ["linear-probing", "chaining"], "default": "linear-probing", "label": "Collision handling" }
+  },
+  "observables": ["slots"],
+  "assessments": {
+    "slot-of-last": { "ask": "Predict the slot the last key ends up in, inserting [{keys}] into {size} slots with {method}.", "unit": "", "tolerance": 0 },
+    "collisions": { "ask": "Predict how many times a key meets an occupied slot, inserting [{keys}] into {size} slots with {method}.", "unit": "", "tolerance": 0 }
+  },
+  "export": ["python"]
+}
