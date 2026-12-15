@@ -2306,3 +2306,28 @@ test("a confident mistake ranks its subskill higher and its bank questions first
   s.attempts.pop();
   assert.equal(pickQuizQuestion(bank, s, [], "2026-11-17")?.id, "Q1", "lowest level first otherwise");
 });
+
+// ---------- exam-aware spacing ----------
+
+test("delayed checks are brought forward so they land before the exam, and the ladder is unchanged without one", async () => {
+  const { examAwareInterval } = await import("../src/evidence");
+  assert.equal(examAwareInterval("2026-11-10", 7, undefined), 7);
+  assert.equal(examAwareInterval("2026-11-10", 7, ["2026-12-30"]), 7, "the exam is well after the check");
+  assert.equal(examAwareInterval("2026-11-10", 14, ["2026-11-20"]), 5, "would land after the exam: halfway instead");
+  assert.equal(examAwareInterval("2026-11-10", 10, ["2026-11-20"]), 5, "on the exam day itself is too late too");
+  assert.equal(examAwareInterval("2026-11-10", 3, ["2026-11-11"]), 1, "never less than a day");
+  assert.equal(examAwareInterval("2026-11-10", 30, ["2026-11-01"]), 30, "after the exam the ladder is unchanged");
+  assert.equal(examAwareInterval("2026-11-10", 30, ["2026-11-01", "2026-11-16"]), 3, "the nearest exam still ahead counts");
+
+  // Three separate success days put the next check 7 days on; an exam 4 days after the last success pulls it to 2.
+  const ok = (id: string, d: string) => attempt({ id, questionId: `q-${id}`, timestamp: `${d}T10:00:00.000Z` });
+  const list = [ok("a", "2026-11-01"), ok("b", "2026-11-02"), ok("c", "2026-11-05")];
+  assert.equal(skillEvidence(list, 1).nextCheck, "2026-11-12");
+  assert.equal(skillEvidence(list, 1, undefined, ["2026-11-09"]).nextCheck, "2026-11-07");
+  assert.equal(skillEvidence(list, 1, undefined, ["2026-12-25"]).nextCheck, "2026-11-12");
+
+  // Dates come from each subskill's objectives, else the topic's exam date.
+  const topic = { examDate: "2026-12-01", objectives: [{ id: "O1", text: "", source: "", exam: { date: "2026-11-20" } }, { id: "O2", text: "", source: "" }], subskills: [{ n: 1, objectives: ["O1"] }, { n: 2, objectives: ["o2"] }, { n: 3 }] } as unknown as F.Topic;
+  assert.deepEqual(F.examDatesOf(topic), { 1: ["2026-11-20"], 2: ["2026-12-01"], 3: ["2026-12-01"] });
+  assert.deepEqual(F.examDatesOf({ ...topic, examDate: undefined, objectives: [] }), {});
+});

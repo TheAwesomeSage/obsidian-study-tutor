@@ -3,7 +3,7 @@
 // routing weight or model reply can raise a level past what `supportedLevel` returns.
 // docs/policy.md describes the same rules in prose.
 
-import { addDays } from "./dates";
+import { addDays, daysBetween } from "./dates";
 import { ReasoningAssessment, normaliseReasoning } from "./reasoning";
 import { MarkBasis, conclusive, normaliseBasis } from "./grading";
 import { onCurrentVersion } from "./objective-version";
@@ -292,6 +292,18 @@ const CHECK_INTERVALS = [1, 3, 7, 14, 30, 60];
 
 const addDaysIso = addDays;
 
+/**
+ * The days until the next delayed check, brought forward when the ladder would put it on or after
+ * an exam: it then lands about halfway to the exam, so there is room for another check before it.
+ * After the exam, or with no exam date, the ladder is unchanged.
+ */
+export function examAwareInterval(from: string, interval: number, exams: string[] | undefined): number {
+  const ahead = (exams ?? []).map((d) => daysBetween(from, d)).filter((d) => Number.isFinite(d) && d > 0);
+  if (!ahead.length) return interval;
+  const left = Math.min(...ahead);
+  return interval >= left ? Math.max(1, Math.floor(left / 2)) : interval;
+}
+
 /** Below this many independent data points an estimate is not shown as a number. */
 export const MIN_ESTIMATE_N = 3;
 /** Below this many confidence-rated independent data points calibration is not shown. */
@@ -312,7 +324,7 @@ export const PREDICTION_TARGET = "the next unassisted first answer on this conce
  * so asking it again that day shows memory of the feedback and nothing more. On a later day
  * the same question counts again, as delayed retrieval.
  */
-export function skillEvidence(attempts: Attempt[], skill: number, revision?: { at: string; why: string; refs?: string[] }): SkillEvidence {
+export function skillEvidence(attempts: Attempt[], skill: number, revision?: { at: string; why: string; refs?: string[] }, exams?: string[]): SkillEvidence {
   const mine = attempts.filter((a) => a.skill === skill && !a.probe).sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0));
   const e: SkillEvidence = { graded: 0, correctAny: 0, partialAny: 0, independent: 0, independentCorrect: 0, independentDays: 0, delayedTransfer: false, recentFailures: 0, lapse: false, delayedLapse: false, estimate: null, brier: null, rated: 0, calibrationGap: null, last: null, lastResult: null, errors: {}, assistedCount: 0, exposedCount: 0, selfCount: 0, ungraded: 0, disputed: 0, inconclusive: 0, lastIndependent: null, lastIndependentSuccess: null, firstIndependentDay: null, firstIndependentSuccess: null, nextCheck: null, streakDays: 0, teachBack: false, edgeCase: false, untyped: 0, families: 0, recheck: null };
   const exposedOn = new Map<string, string>();
@@ -410,7 +422,10 @@ export function skillEvidence(attempts: Attempt[], skill: number, revision?: { a
     }
     e.streakDays = days.length;
     if (lastPoint && !lastPoint.ok) e.nextCheck = addDaysIso(lastPoint.day, CHECK_INTERVALS[0]);
-    else e.nextCheck = addDaysIso(day(e.lastIndependentSuccess), CHECK_INTERVALS[Math.min(CHECK_INTERVALS.length - 1, Math.max(0, days.length - 1))]);
+    else {
+      const from = day(e.lastIndependentSuccess);
+      e.nextCheck = addDaysIso(from, examAwareInterval(from, CHECK_INTERVALS[Math.min(CHECK_INTERVALS.length - 1, Math.max(0, days.length - 1))], exams));
+    }
     // A material change to an objective since then: the evidence is about the old version until
     // one unaided answer on the new one. Nothing is reset; the check simply falls due now.
     if (revision && !points.some((p) => p.current)) {

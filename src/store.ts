@@ -6,7 +6,7 @@ import { Course, CourseEdge, EdgeStatus, Relation, TopicGraph, effectivePrereqs,
 import { Attempt, LevelChange, normaliseAttempt } from "./evidence";
 import { SrStats, buildSrNote, srStats } from "./formats";
 import { parseMistakeCard } from "./families";
-import { Chat, Frontmatter, LearnerState, Mode, Prereqs, Question, Topic, fmNum, fmStr, mastery, newState, parseChat, parseQuestions, parseState, parseTopic, serializeChat, serializeState, textHash, withFrontmatter, ymd } from "./formats";
+import { Chat, Frontmatter, LearnerState, Mode, Prereqs, Question, Topic, examDatesOf, fmNum, fmStr, mastery, newState, parseChat, parseQuestions, parseState, parseTopic, serializeChat, serializeState, textHash, withFrontmatter, ymd } from "./formats";
 import type { PolicyCase } from "./policy";
 import { SEAL_SIMILARITY, splitSealed, type SealedSection } from "./sealed";
 import { SessionRecord, sessionMarkdown } from "./session";
@@ -599,6 +599,7 @@ export class Store {
     s.concepts = concepts;
     s.objectiveRefs = {};
     s.revisions = {};
+    s.examDates = examDatesOf(topic);
     for (const c of graph.concepts) {
       if (c.retired) continue;
       if (c.objectives?.length) s.objectiveRefs[c.n] = [...c.objectives];

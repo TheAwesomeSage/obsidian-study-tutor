@@ -572,6 +572,12 @@ export interface LearnerState {
   objectiveRefs?: Record<number, string[]>;
   /** Per subskill, the latest material change to an objective it teaches. Earlier evidence then needs a focused recheck. */
   revisions?: Record<number, { at: string; why: string }>;
+  /**
+   * Exam dates (yyyy-mm-dd) for each subskill, from the objectives it teaches or else the topic's
+   * exam date. Read from the topic card when the state is loaded, never saved. Delayed checks are
+   * brought forward so they land before the exam (evidence.ts examAwareInterval).
+   */
+  examDates?: Record<number, string[]>;
   /** Cross-topic links as 0.5.0 stored them. The store moves them into the course graph on load. */
   links?: { skill: number; topic: string; prerequisite: number }[];
   topic: string;
@@ -641,6 +647,23 @@ export function newState(topic: Topic, target: number, previous?: LearnerState, 
   return s;
 }
 
+/**
+ * Each subskill's exam dates: those of the objectives it teaches, falling back to the topic's exam
+ * date (as policy.ts examSignals reads them). Subskills with none are left out.
+ */
+export function examDatesOf(topic: Pick<Topic, "subskills" | "objectives" | "examDate">): Record<number, string[]> {
+  const objectives = topic.objectives ?? [];
+  const out: Record<number, string[]> = {};
+  for (const s of topic.subskills) {
+    if (s.n in out) continue;
+    const ids = new Set((s.objectives ?? []).map((x) => x.toLowerCase()));
+    const mine = objectives.filter((o) => ids.has(o.id.toLowerCase()));
+    const dates = [...new Set((mine.length ? mine.map((o) => o.exam?.date ?? topic.examDate ?? "") : [topic.examDate ?? ""]).filter(Boolean))];
+    if (dates.length) out[s.n] = dates;
+  }
+  return out;
+}
+
 /** Sets a level and logs why. Every level change in the plugin goes through here. */
 export function setLevel(s: LearnerState, n: number, to: number | null, cause: string, note: string, at: string = new Date().toISOString()): string | null {
   const from = s.levels[n] ?? null;
@@ -659,7 +682,7 @@ const revisionOf = (s: LearnerState, n: number): { at: string; why: string; refs
 export const objectiveStamp = (s: LearnerState, n: number): { objectives?: string[] } => (s.objectiveRefs?.[n]?.length ? { objectives: [...s.objectiveRefs[n]] } : {});
 
 /** A subskill's evidence, measured against its latest material objective change. */
-export const evidenceOf = (s: LearnerState, n: number) => skillEvidence(s.attempts, n, revisionOf(s, n));
+export const evidenceOf = (s: LearnerState, n: number) => skillEvidence(s.attempts, n, revisionOf(s, n), s.examDates?.[n]);
 
 export function mastery(s: LearnerState, n: number) {
   const evidence = evidenceOf(s, n);
