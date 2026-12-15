@@ -374,6 +374,15 @@ export class Engine {
         if (plan.local === "bridge") return bridgeFns.askBridge(this, dir, chatPath, plan);
       }
     }
+    if (mode === "teach" && s.bankQuiz !== false) {
+      // Between the lesson's worked example and a new case: a faded example from the bank, the
+      // learner finishing the last steps, marked by code. An open one is marked the same way.
+      if (fmStr(chat.fm, "card")) return this.quizTurn(dir, chatPath, message, { ...opts, adaptive: true });
+      if (!message.trim() && chat.messages[chat.messages.length - 1]?.role !== "you") {
+        const plan = await this.plan(dir, chat, mode, "");
+        if (plan.local === "bank" && plan.focus !== null) return this.quizTurn(dir, chatPath, "", { ...opts, adaptive: true, decision: plan });
+      }
+    }
     return this.turn(dir, chatPath, message, opts);
   }
 

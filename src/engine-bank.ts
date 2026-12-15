@@ -601,7 +601,7 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
       // are answered with it in view, so they count as helped.
       const shownBefore = !!pending.part && pending.part.n > 1 && fmStr(chat.fm, "part_shown") === pending.part.task;
       const help = taskHelp(task) || (shownBefore ? "the solution to an earlier part of this task was shown before this part was answered" : undefined);
-      attempt = eng.bankAttempt({ id, chat, state, q: pending, answer, result, activity: opts.adaptive ? (sessionFor(chat, state, mode).action === "retrieval" ? "retrieval" : "independent-practice") : "quiz", mode, grading, assumptions, note: result === "correct" ? "" : note, now, errorType: result === "correct" ? "" : mistake, help });
+      attempt = eng.bankAttempt({ id, chat, state, q: pending, answer, result, activity: opts.adaptive ? (help && task && (task.kind === "fade" || task.kind === "pair") ? "guided-practice" : sessionFor(chat, state, mode).action === "retrieval" ? "retrieval" : "independent-practice") : "quiz", mode, grading, assumptions, note: result === "correct" ? "" : note, now, errorType: result === "correct" ? "" : mistake, help });
       if (pending.part) chat.fm.part_shown = shownBefore || result !== "correct" ? pending.part.task : "";
       if (reasoning) {
         // A run's breakdown is its result alone, and reasoning.ts has no way to say a run decided

@@ -67,7 +67,7 @@ export function openQuestion(text: string): string {
   while (paras.length && /^\*[^*].*\*$/.test(paras[paras.length - 1])) paras.pop();
   const last = paras[paras.length - 1] ?? "";
   const bare = last.replace(/[*_`]+/g, "").trim();
-  if (/\?/.test(bare) || /^(your turn|try (it|this|one)|now you)\b/i.test(bare) || /\*Reply with a letter\.\*$/.test(last)) return last.slice(0, 1200);
+  if (/\?/.test(bare) || /^(your turn|try (it|this|one)|now you|finish (it|this|the))\b/i.test(bare) || /\*Reply with a letter\.\*$/.test(last)) return last.slice(0, 1200);
   return "";
 }
 

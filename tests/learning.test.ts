@@ -2374,3 +2374,24 @@ test("the guess is recorded as an ungraded pretest, whatever the tutor's mark sa
   assert.equal(e.recentFailures, 0);
   assert.equal(s.levels[1], 1, "the lesson that followed puts it at 1, and no lower or higher");
 });
+
+test("question families: in Learn mode, after the lesson, Continue brings a faded worked example from the bank, marked by code as guided practice", async () => {
+  const { store, engine, dir, calls } = await motion();
+  const st = await store.loadState(dir, 4);
+  st.levels[1] = 1;
+  st.taught[1] = "2026-11-16";
+  st.focus = 1;
+  await store.saveState(dir, st);
+  const chat = await store.newChat(dir, "Motion", "teach", new Date(2026, 10, 17, 9, 0));
+  const r = await engine.study(dir, chat, "");
+  assert.deepEqual([r.decision!.action, r.decision!.local, r.local], ["worked-example", "bank", true]);
+  assert.match(r.reply, /A worked solution with its last step left for you/);
+  const card = F.fmStr((await store.loadChat(chat)).fm, "card");
+  assert.equal(card, "Q1~1#fade1");
+  const { taskOf } = await import("../src/bankvariants");
+  const inst = taskOf(await store.loadQuestions(dir), card)!.inst!;
+  const a = await engine.study(dir, chat, inst.answerText);
+  assert.match(a.reply, /\*\*Correct\.\*\*/);
+  assert.deepEqual([a.attempt!.activity, a.attempt!.assisted, a.attempt!.mode], ["guided-practice", true, "teach"]);
+  assert.equal(calls(), 0, "no model call for the faded example");
+});

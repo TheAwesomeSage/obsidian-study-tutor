@@ -98,8 +98,8 @@ export const ACTION_GUIDE: Record<Action, string> = {
   pretest: "Before teaching, ask one short question on the idea about to be taught, so the learner makes a guess first. Say plainly, in one line, that it is a guess, that it is not marked and never counts against them, and that \"no idea\" is a fine answer. Teach nothing yet and end the message with the question. Do not add an <attempt> tag.",
   "diagnose-prerequisite": "Before anything else, ask one short question on the prerequisite named in the reason. Do not assume it is weak or strong until the learner has answered.",
   "diagnose-error": "Find the cause of the recent error with one narrower question before choosing how to help.",
-  explain: "Teach the idea: why it matters, the idea in plain words and then in notation, one fully worked example, then one question for the learner to try.",
-  "worked-example": "Show a different, fully worked example with each step justified, then ask the learner to do a similar one.",
+  explain: "Teach the idea: why it matters, the idea in plain words and then in notation, one fully worked example, then a second example of the same kind worked except its last step, for the learner to finish. A new case with no steps shown comes after that one is finished.",
+  "worked-example": "Show a different, fully worked example with each step justified, then a similar one with its last step left for the learner to finish.",
   "re-explain": "Explain it again in a different representation from before (numbers, a picture in words, code, or an analogy with its limits stated), then check with one question.",
   hint: "Help in steps, one step per request: first point to the step that is going wrong, then give a conceptual hint, then show that one step worked, and only then explain fully. Do not give the answer to the pending question. After full help, the next question should be a fresh one answered without help.",
   "guided-practice": "Set one problem and support the learner through it, giving graduated hints only when asked or when they are stuck.",
@@ -414,7 +414,7 @@ export function decide(p: PolicyInput): Decision {
       constraint = constraint || "Learn mode stays within explanation, examples and guided practice";
     }
     const timed = a === "independent-practice" || a === "transfer" || a === "retrieval" ? timedPractice(focus !== null ? by.get(focus) : undefined, p.minutes) : null;
-    return { version: POLICY_VERSION, action: a, focus, reason: timed ? `${reason} ${timed.note}` : reason, constraint, local: p.mode === "auto" ? local : null, suggestIndependent, scores, ...(timed ? { timed: timed.minutes } : {}) };
+    return { version: POLICY_VERSION, action: a, focus, reason: timed ? `${reason} ${timed.note}` : reason, constraint, local: p.mode === "auto" || (p.mode === "teach" && local === "bank" && (action === "worked-example" || action === "guided-practice")) ? local : null, suggestIndependent, scores, ...(timed ? { timed: timed.minutes } : {}) };
   };
 
   // 1. The open step.
