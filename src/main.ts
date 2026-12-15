@@ -57,6 +57,10 @@ export interface TutorSettings extends EngineSettings {
   localActivities: boolean;
   /** Generate a simulation with the main model when one is asked for and no template covers it. */
   generateSims: boolean;
+  /** Show the assistant creature in the corner of the Study Tutor view. */
+  showAssistant: boolean;
+  /** A vault image to use for the assistant instead of the built-in creature. Empty: the creature. */
+  assistantImage: string;
   /** New simulations generated per day at most. */
   generatedSimsPerDay: number;
   /** Optional semantic source selection using the configured local model. */
@@ -131,6 +135,8 @@ const DEFAULTS: TutorSettings = {
   minutes: 25,
   localActivities: true,
   generateSims: true,
+  showAssistant: true,
+  assistantImage: "",
   generatedSimsPerDay: 5,
   semanticRetrieval: false,
   semanticEmbeddingModel: "",
@@ -435,6 +441,15 @@ export default class StudyTutorPlugin extends Plugin {
     }
   }
 
+  /** Redraws the assistant in every open Study Tutor view after its settings change. */
+  refreshAssistant(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+      const v = leaf.view as TutorView;
+      v.assistant?.sync();
+      v.assistant?.drawFigure();
+    }
+  }
+
   /** Opens the New topic dialog. A seed (from a free chat) fills in the title and goal and links the course back to that chat. */
   openNewTopic(seed?: TopicSeed): void {
     new NewTopicModal(this.app, this, seed).open();
@@ -622,8 +637,8 @@ class ExpandTopicModal extends Modal {
 export interface TopicSeed {
   title: string;
   goal: string;
-  /** The free chat's path, linked to the course once it is compiled. */
-  fromAsk: string;
+  /** The free chat's path, linked to the course once it is compiled. Absent when the assistant set it up from a request. */
+  fromAsk?: string;
 }
 
 class NewTopicModal extends Modal {
@@ -1015,6 +1030,26 @@ class TutorSettingTab extends PluginSettingTab {
           s.localActivities = v;
           await this.plugin.save();
           this.plugin.buildLocal();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Assistant")
+      .setDesc("The creature in the bottom-right corner of the Study Tutor view. Hover over its head to ask a question or to set up a subject.")
+      .addToggle((t) =>
+        t.setValue(s.showAssistant !== false).onChange(async (v) => {
+          s.showAssistant = v;
+          await this.plugin.save();
+          this.plugin.refreshAssistant();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Assistant image")
+      .setDesc("Optional: the path of an image in your vault (PNG, GIF, SVG) to use instead of the built-in creature. It stays on your computer.")
+      .addText((t) =>
+        t.setPlaceholder("Attachments/assistant.png").setValue(s.assistantImage ?? "").onChange(async (v) => {
+          s.assistantImage = v.trim();
+          await this.plugin.save();
+          this.plugin.refreshAssistant();
         }),
       );
     new Setting(containerEl)

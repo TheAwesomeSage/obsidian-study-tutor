@@ -51,35 +51,6 @@ export class HomeScreen implements Screen {
     }
   }
 
-  /**
-   * One box for a question or a goal, answered straight away with no topic, placement or setup.
-   * The text typed is kept across redraws until it is sent.
-   */
-  private askBox(parent: HTMLElement): void {
-    const v = this.view;
-    const box = parent.createEl("section", { cls: "st-ask", attr: { "aria-label": "Ask anything" } });
-    box.createEl("h3", { cls: "st-panel-title", text: "Ask anything" });
-    const input = box.createEl("textarea", { cls: "st-input st-ask-input", attr: { rows: "2", placeholder: "Ask a question or describe what you want to learn", "aria-label": "Ask a question or describe what you want to learn" } });
-    input.value = this.asking;
-    const row = box.createDiv({ cls: "st-actions" });
-    const submit = () => {
-      const text = input.value.trim();
-      if (!text) return input.focus();
-      // The text stays in the box unless the question was really sent (not while another reply is being written).
-      void v.startAsk(text).then((sent) => {
-        if (sent) this.asking = "";
-      });
-    };
-    button(row, { label: "Ask", icon: "send", tone: "primary", onClick: submit });
-    input.oninput = () => (this.asking = input.value);
-    input.onkeydown = (e) => {
-      if (e.key === "Enter" && !e.shiftKey && !e.isComposing) {
-        e.preventDefault();
-        submit();
-      }
-    };
-  }
-
   /** Past free questions, newest first, read from the Ask folder once the page is drawn. Nothing shows until there is one. */
   private async recentQuestions(parent: HTMLElement): Promise<void> {
     const v = this.view;
@@ -135,10 +106,10 @@ export class HomeScreen implements Screen {
     const page = el.createDiv({ cls: "st-page st-home" });
 
     if (!v.topics.length) {
-      const box = emptyState(page, { icon: "graduation-cap", title: "Start with a topic", text: "A topic is compiled once from your notes, a syllabus, or just a subject name. Study Tutor then teaches, quizzes and tracks what you can actually do, one concept at a time. Or just ask: a question or a goal gets an answer straight away." });
+      const box = emptyState(page, { icon: "graduation-cap", title: "Start with a topic", text: "A topic is compiled once from your notes, a syllabus, or just a subject name. Study Tutor then teaches, quizzes and tracks what you can actually do, one concept at a time. Or just ask the assistant in the bottom-right corner: a question or a goal gets an answer straight away, and it can set up a subject for you." });
       button(box, { label: "New topic", icon: "plus", tone: "primary", onClick: () => v.plugin.openNewTopic() });
       this.exampleButtons(box);
-      this.askBox(box);
+      // Questions are asked through the assistant (assistant.ts); earlier ones can still be reopened here.
       void this.recentQuestions(box);
       return;
     }
@@ -190,7 +161,6 @@ export class HomeScreen implements Screen {
 
     // ----- a question or a goal, answered straight away with no topic needed -----
     const asked = page.createDiv({ cls: "st-ask-wrap" });
-    this.askBox(asked);
     void this.recentQuestions(asked);
 
     // ----- ways in -----

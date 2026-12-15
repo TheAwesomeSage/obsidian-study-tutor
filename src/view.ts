@@ -15,6 +15,7 @@ import { DEFAULT_WEIGHTS, V1_WEIGHTS, replay } from "./policy";
 import { ReviewScreen } from "./review";
 import { ChatRef, TopicRef } from "./store";
 import { isAskChat } from "./engine-ask";
+import { Assistant } from "./assistant";
 import { StudyScreen } from "./study";
 import { TopicScreen } from "./topicscreen";
 import { MODE_INFO, iconButton } from "./ui";
@@ -59,6 +60,8 @@ export class TutorView extends ItemView {
   mode: Mode = "auto";
   screen: ScreenName = "home";
   sessionUsage: Usage = zeroUsage();
+  /** The creature in the corner (assistant.ts). */
+  assistant: Assistant | null = null;
   /** A concept to select when the graph next opens. */
   graphFocus: string | null = null;
 
@@ -122,11 +125,14 @@ export class TutorView extends ItemView {
     });
     this.registerEvent(this.app.workspace.on("css-change", () => this.mounted?.onThemeChange?.()));
     this.renderNav();
+    this.mountAssistant();
     this.mainEl.createDiv({ cls: "st-loading", text: "Loading your topics…" });
     await this.reload();
   }
 
   async onClose(): Promise<void> {
+    this.assistant?.destroy();
+    this.assistant = null;
     this.screens?.study && this.study.stop();
     this.mounted?.unmount?.();
   }
@@ -417,6 +423,29 @@ export class TutorView extends ItemView {
     else await this.loadState();
     await this.loadOverview();
     this.renderNav();
+  }
+
+  /** The assistant, docked on the view (which does not scroll; its screens do), so it stays in the corner. */
+  private mountAssistant(): void {
+    this.assistant?.destroy();
+    const opts = () => this.plugin.opts;
+    this.assistant = new Assistant({
+      dock: this.contentEl,
+      enabled: () => opts().showAssistant !== false,
+      image: () => {
+        const path = (opts().assistantImage ?? "").trim();
+        const file = path ? this.app.vault.getAbstractFileByPath(path) : null;
+        return file && "extension" in file && /^(png|gif|svg|jpe?g|webp)$/i.test(String(file.extension)) ? this.app.vault.getResourcePath(file as never) : "";
+      },
+      busy: () => this.study.busy,
+      ask: (text) => this.startAsk(text),
+      setup: (seed) => this.plugin.openNewTopic({ title: seed.title, goal: seed.goal, ...(seed.fromAsk ? { fromAsk: seed.fromAsk } : {}) }),
+      noteHelp: async () => {
+        // Asking while a topic question is open is help with it, as opening an activity is.
+        if (this.dir && this.chatPath && this.state && !this.free) await this.plugin.engine.noteActivityHelp(this.chatPath, this.state, "assistant question");
+      },
+      render: (el, markdown) => this.md(el, markdown),
+    });
   }
 
   md(el: HTMLElement, text: string): void {

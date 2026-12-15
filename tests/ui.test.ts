@@ -62,6 +62,12 @@ explanation: Uses linearity.
 `;
 
 const tick = (ms = 20) => new Promise((r) => setTimeout(r, ms));
+/** Asks a free question the way a learner does: typed into the assistant's bar and sent. */
+const askVia = (root: any, text: string) => {
+  const input = root.querySelector(".st-assistant-input");
+  input.value = text;
+  root.querySelector(".st-assistant-go").click();
+};
 const $ = (root: any, sel: string): any => root.querySelector(sel);
 const $$ = (root: any, sel: string): any[] => [...root.querySelectorAll(sel)];
 const button = (root: any, text: string): any => {
@@ -1005,15 +1011,13 @@ test("ask anything: with no topic, Home asks a question straight away, the study
   const root = view.contentEl;
   assert.equal(root.getAttribute("data-screen"), "home");
   assert.match(root.textContent, /Start with a topic/);
-  const ask = () => $(root, ".st-ask");
-  assert.ok(ask(), "Home has an Ask anything box with no topic");
-  assert.match(ask().textContent, /Ask anything/);
-  assert.equal($(ask(), "textarea").getAttribute("placeholder"), "Ask a question or describe what you want to learn");
+  // Questions are asked through the assistant in the corner, which replaced Home's Ask anything box.
+  assert.equal(root.querySelector(".st-ask"), null);
+  assert.ok($(root, ".st-assistant-input"), "the assistant is there with no topic");
   button(root, "New topic");
   assert.equal($$(root, ".st-tile").length, 0, "still no study tiles before there is a topic");
 
-  $(ask(), "textarea").value = "Teach me concurrency well enough to defend my queue in an interview next Friday";
-  button(ask(), "Ask").click();
+  askVia(root, "Teach me concurrency well enough to defend my queue in an interview next Friday");
   await tick(80);
   assert.equal(root.getAttribute("data-screen"), "study", "the free chat opens on the study screen");
   assert.equal(calls.length, 1, "exactly one model call");
@@ -1056,7 +1060,7 @@ test("ask anything: with no topic, Home asks a question straight away, the study
   assert.equal(root.getAttribute("data-screen"), "home");
   assert.deepEqual($$(root, ".st-tile-label").map((e: any) => e.textContent), ["Adaptive study", "Learn", "Practise", "Review", "Ask about this topic", "Knowledge graph"]);
   assert.ok($$(root, ".st-tile").every((b: any) => !b.disabled), "a topic's tiles work");
-  assert.ok(ask(), "the Ask anything box is there with a topic too");
+  assert.ok($(root, ".st-assistant-input"), "the assistant is there with a topic too");
   assert.match($(root, ".st-recent").textContent, /Sessions you start will be listed here/, "a free chat is not one of a topic's sessions");
   assert.equal((await plugin.store.recentChats(8)).length, 0);
   assert.deepEqual((await plugin.store.listTopics()).map((t: any) => t.dir), [dir]);
@@ -1093,8 +1097,7 @@ test("ask anything: with a topic open, asking from Home opens a free chat, and A
   const root = view.contentEl;
   await view.reload();
   const stateBefore = await fs.read(`${dir}/state.md`);
-  $(root, ".st-ask textarea").value = "What is a cache line?";
-  button($(root, ".st-ask"), "Ask").click();
+  askVia(root, "What is a cache line?");
   await tick(80);
   assert.equal(root.getAttribute("data-screen"), "study");
   assert.match(view.chatPath, /^Tutor\/Ask\//);
@@ -1182,13 +1185,10 @@ test("ask anything: asking while a reply is being written keeps the question in 
   const { fs, view, root } = await askPlugin();
   view.study.busy = true;
   notices.length = 0;
-  const box = $(root, ".st-ask textarea");
-  box.value = "Keep me";
-  fire(box, "input");
-  button($(root, ".st-ask"), "Ask").click();
+  askVia(root, "Keep me");
   await tick(40);
   assert.equal(root.getAttribute("data-screen"), "home");
-  assert.equal($(root, ".st-ask textarea").value, "Keep me", "the question stays in the box");
+  assert.equal($(root, ".st-assistant-input").value, "Keep me", "the question stays in the bar");
   assert.ok(notices.some((n) => /Wait for the current reply/.test(n)), notices.join(" | "));
   assert.equal([...fs.files.keys()].filter((k) => k.startsWith("Tutor/Ask/")).length, 0, "no chat is made");
   view.study.busy = false;
@@ -1198,8 +1198,7 @@ test("ask anything: asking while a reply is being written keeps the question in 
 test("ask anything: a failed call keeps the question, offers a retry, and the chat can be answered later", async () => {
   const { fs, plugin, view, root, calls } = await askPlugin();
   plugin.engine.call = async () => { throw new Error("usage limit reached"); };
-  $(root, ".st-ask textarea").value = "What is a cache line?";
-  button($(root, ".st-ask"), "Ask").click();
+  askVia(root, "What is a cache line?");
   await tick(80);
   assert.equal(root.getAttribute("data-screen"), "study");
   assert.match($(root, ".st-notice.is-error").textContent, /That did not go through.*usage limit reached/s);
@@ -1273,8 +1272,7 @@ test("grow a question into a course: a broad reply offers Make this a course, th
 
   const view: any = await plugin.activateView();
   const root = view.contentEl;
-  $(root, ".st-ask textarea").value = "Teach me concurrency for my interview";
-  button($(root, ".st-ask"), "Ask").click();
+  askVia(root, "Teach me concurrency for my interview");
   await tick(80);
   const chatPath = view.chatPath;
   const offer = $(root, ".st-ask-course");
@@ -1332,8 +1330,7 @@ test("grow a question into a course: a broad reply offers Make this a course, th
   // A narrow question gets a quiet button and no pitch.
   view.go("home");
   await tick(20);
-  $(root, ".st-ask textarea").value = "What is a mutex?";
-  button($(root, ".st-ask"), "Ask").click();
+  askVia(root, "What is a mutex?");
   await tick(80);
   const quiet = $(root, ".st-ask-course");
   assert.doesNotMatch(quiet.textContent, /worth learning properly/);
@@ -1470,4 +1467,63 @@ test("placement offers I'm new to this beside Skip pretest, and it starts teachi
   assert.match($(root, ".st-messages").textContent, /start from the beginning with \*{0,2}Definition of a linear map/);
   assert.ok(!$$(root, ".st-quick .st-btn").some((b: any) => b.textContent.trim() === "I'm new to this"), "the button goes once placement ends");
   assert.equal(calls, 0, "no model call");
+});
+
+test("the assistant peeks from the corner, opens on hover, answers in one call, and sets up a subject without spending anything", async () => {
+  const { assistantIntent, assistantPhrases, creatureSvg, CREATURE } = await import("../src/assistant");
+  // Its wording decides what a message asks for, with no model call.
+  assert.deepEqual(assistantIntent("set up a course on graph theory"), { kind: "setup", subject: "graph theory" });
+  assert.deepEqual(assistantIntent("Can you make a new topic from my notes on pointers?"), { kind: "setup", subject: "my notes on pointers" });
+  assert.deepEqual(assistantIntent("set up Software Systems as a course"), { kind: "setup", subject: "Software Systems" });
+  assert.deepEqual(assistantIntent("What does %f mean in printf?"), { kind: "ask" });
+  assert.deepEqual(assistantIntent("How do I make a pointer to a struct?"), { kind: "ask" });
+  assert.equal(assistantPhrases(new Date(2026, 11, 15, 16, 32))[0], "Good afternoon");
+  assert.equal(assistantPhrases(new Date(2026, 11, 15, 9, 0))[0], "Good morning");
+  assert.ok(CREATURE.every(r => r.length === CREATURE[0].length));
+  assert.match(creatureSvg(), /^<svg[^>]*width="48"[^>]*shape-rendering="crispEdges"/);
+
+  const fs = new MemFS();
+  let plugin: any = null;
+  const app = makeApp(fs, [], [], () => plugin);
+  plugin = new (StudyTutorPlugin as any)(app, { id: "study-tutor" }) as StudyTutorPlugin;
+  await plugin.onload();
+  await tick();
+  const calls: any[] = [];
+  plugin.engine.call = async (o: any) => { calls.push(o); return { text: '<ask>{"kind":"narrow","goal":"","first_step":""}</ask>\n%f prints a floating-point number.', usage: { input: 5, cacheRead: 0, cacheWrite: 0, output: 5, costUsd: 0, calls: 1 } }; };
+  const view: any = await plugin.activateView();
+  await tick();
+  const root = view.contentEl;
+  assert.equal(view.contentEl.querySelector(".st-ask-input"), null, "Home has no Ask anything box any more");
+  const el = $(root, ".st-assistant");
+  assert.ok(el.classList.contains("is-peeking"), "it rests with only its head showing");
+  fire($(root, ".st-assistant-figure"), "mouseenter");
+  assert.ok(!el.classList.contains("is-peeking"), "hovering on the head brings it out");
+  const input = $(root, ".st-assistant-input");
+  assert.equal(input.placeholder, assistantPhrases()[0], "it greets first");
+
+  // A question: one call, answered in a free chat on the study screen, and the assistant goes back to peeking.
+  input.value = "What does %f mean in printf?";
+  assert.equal(await view.assistant.submit(), "asked");
+  await tick(80);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].system, /^# Ask anything/);
+  assert.equal(root.getAttribute("data-screen"), "study");
+  assert.match($(root, ".st-messages").textContent, /floating-point/);
+  assert.equal(input.value, "");
+  assert.ok(el.classList.contains("is-peeking"));
+
+  // A request to set up a subject opens New topic, filled in, and spends nothing.
+  let seeded: any = null;
+  plugin.openNewTopic = (seed: any) => { seeded = seed; };
+  input.value = "set up a course on graph theory";
+  assert.equal(await view.assistant.submit(), "setup");
+  assert.deepEqual(seeded, { title: "graph theory", goal: "" });
+  assert.match($(root, ".st-assistant-reply").textContent, /Nothing is spent until then/);
+  assert.equal(calls.length, 1, "no model call");
+
+  // Switched off in settings, it goes.
+  plugin.opts.showAssistant = false;
+  plugin.refreshAssistant();
+  assert.equal(el.style.display, "none");
+  view.assistant.destroy();
 });
