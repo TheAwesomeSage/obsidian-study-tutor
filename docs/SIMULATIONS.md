@@ -20,7 +20,7 @@ Each template has a `section` (`physics`, `maths` or `code`) that the library gr
 
 ## When AI is used
 
-Never while a simulation runs. Playing, stepping, sliders, marking, the library and the Python export are all local code. A model is involved only when a learner explicitly asks for a visual, or opens one the tutor offered, and no saved lesson fits: then the local Ollama model chooses the settings, inside a template's limits. Only when the learner asked for a simulation and no template can show it is the main model (Claude or Codex) called, once, to write a blueprint; a saved blueprint that fits is reused first. Settings → *Make missing simulations with the main model* switches that off.
+Never while a simulation runs. Playing, stepping, sliders, marking, the library and the Python export are all local code. A model is involved only when a learner explicitly asks for a visual, or opens one the tutor offered, and no saved lesson fits: then the local Ollama model chooses the settings, inside a template's limits. Only when the learner asked for a simulation and no template can show it is the main model (the provider chosen in settings) called, once, to write a blueprint; a saved blueprint that fits is reused first. Settings → *Make missing simulations with the main model* switches that off.
 
 ## Generated simulations
 
