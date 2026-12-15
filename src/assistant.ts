@@ -64,8 +64,10 @@ export interface AssistantHost {
   image(): string;
   enabled(): boolean;
   busy(): boolean;
-  /** Asks a free question in its own chat; false when it was not sent (a reply is still being written). */
-  ask(text: string): Promise<boolean>;
+  /** Asks a free question in its own chat, with where the learner is; false when it was not sent. */
+  ask(text: string, context: string): Promise<boolean>;
+  /** Where the learner is (course, concept, open question), and why help is closed, if it is. */
+  where(): { context: string; closed: string };
   /** Opens New topic with these filled in. Nothing is compiled until the learner presses Compile. */
   setup(seed: { title: string; goal: string; fromAsk?: string }): void;
   /** Records that the learner asked for help while a topic question was open. */
@@ -185,7 +187,7 @@ export class Assistant {
   }
 
   /** Sends what is in the bar. Returns what was done, for tests. */
-  async submit(): Promise<"empty" | "busy" | "setup" | "asked" | "failed"> {
+  async submit(): Promise<"empty" | "busy" | "setup" | "asked" | "failed" | "closed"> {
     const text = this.bar.value.trim();
     if (!text) { this.bar.focus(); return "empty"; }
     if (this.working) return "busy";
@@ -202,11 +204,16 @@ export class Assistant {
       new Notice("Wait for the current reply, or stop it, before asking another question.");
       return "busy";
     }
+    const where = this.host.where();
+    if (where.closed) {
+      this.say(where.closed);
+      return "closed";
+    }
     this.working = true;
     this.el.addClass("is-working");
     try {
       await this.host.noteHelp().catch(() => undefined);
-      if (!(await this.host.ask(text))) return "busy";
+      if (!(await this.host.ask(text, where.context))) return "busy";
       this.bar.value = "";
       this.bar.blur();
       this.close(true);

@@ -371,7 +371,7 @@ export class TutorView extends ItemView {
    * Asks a free question from Home: a new chat in the Ask folder, opened on the study screen with
    * the message sent as its first turn. It needs no topic, and the open topic stays as it was.
    */
-  async startAsk(message: string): Promise<boolean> {
+  async startAsk(message: string, context = ""): Promise<boolean> {
     const text = message.trim();
     if (!text) return false;
     if (this.study.busy) {
@@ -379,7 +379,7 @@ export class TutorView extends ItemView {
       return false;
     }
     try {
-      const path = await this.plugin.engine.startAsk(text);
+      const path = await this.plugin.engine.startAsk(text, context);
       await this.openChat(path);
     } catch (e) {
       new Notice(`Study Tutor: ${(e as Error).message}`);
@@ -438,7 +438,8 @@ export class TutorView extends ItemView {
         return file && "extension" in file && /^(png|gif|svg|jpe?g|webp)$/i.test(String(file.extension)) ? this.app.vault.getResourcePath(file as never) : "";
       },
       busy: () => this.study.busy,
-      ask: (text) => this.startAsk(text),
+      ask: (text, context) => this.startAsk(text, context),
+      where: () => this.study.where(),
       setup: (seed) => this.plugin.openNewTopic({ title: seed.title, goal: seed.goal, ...(seed.fromAsk ? { fromAsk: seed.fromAsk } : {}) }),
       noteHelp: async () => {
         // Asking while a topic question is open is help with it, as opening an activity is.

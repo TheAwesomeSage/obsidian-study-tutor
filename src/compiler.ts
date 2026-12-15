@@ -237,7 +237,28 @@ export function thinSource(material: { name: string; text: string }[]): string {
   if (!material.length || words >= THIN_WORDS) return "";
   const link = material.map(x => x.text).join("\n").match(/https?:\/\/\S+|!?\[\[[^\]]+\]\]|\]\([^)]+\)/);
   if (!link) return "";
-  return `The notes have only ${words} words, and most of what they point to (${inline(link[0], 80)}) cannot be read by the compiler. Paste the text of that page or document into the note, then compile again; otherwise the course would be a general one on the subject instead of yours.`;
+  return `The notes have only ${words} words, and most of what they point to (${inline(link[0], 80)}) cannot be read by the compiler. Paste the text of that page or document into the note (or, for a web page, turn on web research so it can be read), then compile again; otherwise the course would be a general one on the subject instead of yours.`;
+}
+/** Web links in the notes, at most `max`, in order and without repeats. */
+export function linkedUrls(material: { text: string }[], max = 3): string[] {
+  const urls = material.flatMap(x => x.text.match(/https?:\/\/[^\s)\]>"']+/g) ?? []).map(u => u.replace(/[.,;:]+$/, ""));
+  return [...new Set(urls)].slice(0, max);
+}
+/**
+ * Reads the pages thin notes link to, through the research provider (public pages only, every
+ * passage neutralised). Pages that fail or have little text are skipped.
+ */
+async function readLinkedPages(material: { text: string }[], provider: ResearchProvider, signal?: AbortSignal, progress?: (s: string) => void): Promise<SourceRevision[]> {
+  const out: SourceRevision[] = [];
+  for (const url of linkedUrls(material)) {
+    if (signal?.aborted) break;
+    progress?.(`Reading the linked page ${inline(url, 80)}`);
+    try {
+      const page = await provider.fetch(url, signal);
+      if ((page.text.match(/\S+/g)?.length ?? 0) >= THIN_WORDS) out.push(page);
+    } catch { /* an unreadable page is skipped; the notes are refused if none can be read */ }
+  }
+  return out;
 }
 /** Objectives whose words overlap at least this much (Jaccard) are one objective. */
 const SAME_OBJECTIVE = 0.75;
@@ -366,7 +387,9 @@ export async function compileCourse(p: {
 }) {
   // Nothing is spent on notes that are only a pointer to something the compiler cannot read.
   const thin = p.mode !== "subject" && !p.expansion && !p.savedSources?.length ? thinSource(p.material) : "";
-  if (thin) throw new Error(thin);
+  // With web research on, the pages such notes link to are read and taught from, as research pages are.
+  const linked = thin && p.research && p.provider ? await readLinkedPages(p.material, p.provider, p.signal, p.progress) : [];
+  if (thin && !linked.length) throw new Error(p.research && p.provider && linkedUrls(p.material).length ? `${thin} The linked page could not be read either.` : thin);
   const start = Date.now(), signal = p.signal;
   const modelKey = p.modelKey ?? p.model;
   const strategy = p.strategy ?? "hybrid";
@@ -503,7 +526,7 @@ export async function compileCourse(p: {
   const sourceKeys = new Set<string>();
   // Notes keep a bulleted definition together; a specification is mapped clause by clause.
   const granularity = p.mode === "spec" ? "clauses" : "sections";
-  const sources = [...new Map([...p.material.map(x => indexSource(x, granularity)), ...(p.savedSources ?? [])].map(s => [s.id, s])).values()];
+  const sources = [...new Map([...p.material.map(x => indexSource(x, granularity)), ...(p.savedSources ?? []), ...linked].map(s => [s.id, s])).values()];
   for (const s of sources) { stop(); if (await save(`source-${s.id}`, s)) sourceKeys.add(s.id); }
   const original = sources.flatMap(s => s.passages);
   const full = p.material.map(x => ({ title: x.name, text: x.text }));

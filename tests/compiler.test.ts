@@ -903,6 +903,20 @@ test("notes that are only a pointer to an unreadable page are refused before any
   const link = { name: "Assignment 3", path: "C/Assignment 3.md", text: "Assignment 3 for Software Systems, due Friday. See https://moodle.example/assignment-3 for the brief." };
   await assert.rejects(run({ mode: "spec", material: [link], call: c.call }), /only 12 words[\s\S]*Paste the text/);
   assert.equal(Object.values(c.n).reduce((a, b) => a + b, 0), 0, "nothing was spent");
+  // With web research on, the linked page is read and the course is built from it.
+  const fetchedUrls: string[] = [];
+  const briefText = `# Brief\n\nWrite a shell in C that runs commands with fork and exec, waits for each child, and reports its exit status. ${"Handle errors from every system call and explain each design choice in a short report. ".repeat(5)}`;
+  const page = indexSource({ name: "Assignment 3 brief", url: "https://moodle.example/assignment-3", text: briefText });
+  const reader: ResearchProvider = { search: async () => [], fetch: async url => { fetchedUrls.push(url); return page; } };
+  const read = counted();
+  await run({ mode: "spec", material: [link], research: true, provider: reader, call: read.call });
+  assert.deepEqual(fetchedUrls.slice(0, 1), ["https://moodle.example/assignment-3"]);
+  assert.match(JSON.stringify(read.inputs.plan[0]), /runs commands with fork and exec/, "the plan is made from the linked page");
+  // A page that cannot be read is refused as before, with nothing spent.
+  const broken: ResearchProvider = { search: async () => [], fetch: async () => { throw new Error("HTTP 403"); } };
+  const none = counted();
+  await assert.rejects(run({ mode: "spec", material: [link], research: true, provider: broken, call: none.call }), /could not be read either/);
+  assert.equal(Object.values(none.n).reduce((a, b) => a + b, 0), 0);
   assert.equal(thinSource([{ name: "x", text: "Short note with no link at all." }]), "", "a short note without a link is still compiled");
   assert.match(thinSource([{ name: "x", text: "Read ![[brief.pdf]]" }]), /brief\.pdf/);
   const spec = counted();

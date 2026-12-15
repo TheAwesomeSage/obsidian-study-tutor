@@ -201,6 +201,26 @@ export class StudyScreen implements Screen {
     return lastMsg?.role === "tutor" ? openQuestion(lastMsg.text) : "";
   }
 
+  /**
+   * Where the learner is, for the assistant: the course, the concept in focus and the open question,
+   * as one short context line. `closed` says why the assistant must not help: a cold probe or an
+   * outcome check is open, and both are meant to be done alone.
+   */
+  where(): { context: string; closed: string } {
+    const v = this.view;
+    const chat = v.chat;
+    if (!chat || v.free || !v.dir) return { context: "", closed: "" };
+    if (fmStr(chat.fm, "probe") === "yes" && !fmStr(chat.fm, "probe_done")) return { context: "", closed: "A cold probe is open. It checks what you can do on your own, so I'll stay quiet until you've answered it." };
+    if (fmStr(chat.fm, "assess") === "outcome" && !fmStr(chat.fm, "assess_done")) return { context: "", closed: "An outcome check is open. It is meant to be done on your own, so I'll stay quiet until it's marked." };
+    const record = this.record();
+    const parts = [
+      v.topic?.title ? `Course: ${v.topic.title}` : "",
+      record?.conceptName ? `Concept in focus: ${record.conceptName}` : "",
+      (() => { const q = this.openQuestionText().replace(/\s+/g, " ").trim(); return q ? `Open question: ${q.length > 400 ? `${q.slice(0, 400)}…` : q}` : ""; })(),
+    ].filter(Boolean);
+    return { context: parts.join(" | "), closed: "" };
+  }
+
   // ---------- rendering ----------
 
   /** Brings every part of the screen in line with the current chat. Safe to call at any time. */

@@ -845,6 +845,11 @@ test("cold probes: the topic page shows the unseen-task score and starts a probe
     assert.equal(quick()[name].getAttribute("title"), "No help during a cold probe");
   }
   assert.equal(quick().Skip.disabled, false, "Skip stays on");
+  // The assistant stays quiet during a probe: nothing is asked and nothing is spent.
+  $(root, ".st-assistant-input").value = "What is the answer?";
+  assert.equal(await view.assistant.submit(), "closed");
+  assert.match($(root, ".st-assistant-reply").textContent, /cold probe is open/);
+  assert.equal(view.chat.fm.probe, "yes", "the probe stays open");
 
   // Home: a card when due, naming its topic, whose Start begins a probe; nothing when nothing is due.
   const dueTitle = () => $(root, ".st-probe-due .st-card-title")?.textContent ?? null;
@@ -1520,6 +1525,15 @@ test("the assistant peeks from the corner, opens on hover, answers in one call, 
   assert.deepEqual(seeded, { title: "graph theory", goal: "" });
   assert.match($(root, ".st-assistant-reply").textContent, /Nothing is spent until then/);
   assert.equal(calls.length, 1, "no model call");
+
+  // On a topic question, the ask carries where the learner is, as context only.
+  view.study.where = () => ({ context: "Course: Pointers | Open question: What does *p give?", closed: "" });
+  input.value = "Why a star?";
+  assert.equal(await view.assistant.submit(), "asked");
+  await tick(80);
+  assert.equal(calls.length, 2);
+  assert.match(calls[1].input, /# Where the learner was when they asked[^\n]*\nCourse: Pointers \| Open question: What does \*p give\?/);
+  assert.equal(view.chat.fm.where, "Course: Pointers | Open question: What does *p give?");
 
   // Switched off in settings, it goes.
   plugin.opts.showAssistant = false;

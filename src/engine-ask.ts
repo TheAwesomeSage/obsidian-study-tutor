@@ -117,9 +117,19 @@ export async function linkAskCourse(eng: Engine, chatPath: string, dir: string):
 }
 
 /** Starts a free chat titled from the learner's message. The message itself is sent by `askTurn`. */
-export async function startAsk(eng: Engine, message: string): Promise<string> {
-  return eng.store.newAskChat(askTitle(message));
+export async function startAsk(eng: Engine, message: string, context = ""): Promise<string> {
+  const path = await eng.store.newAskChat(askTitle(message));
+  const where = context.trim().slice(0, ASK_WHERE_CHARS);
+  if (where) {
+    const chat = await eng.store.loadChat(path);
+    chat.fm.where = where;
+    await eng.store.saveChat(path, chat);
+  }
+  return path;
 }
+
+/** The most the assistant's "where the learner is" line may say. */
+const ASK_WHERE_CHARS = 700;
 
 /**
  * One turn of a free chat. A message is saved first, so a failed call keeps it; an empty message
@@ -139,7 +149,9 @@ export async function askTurn(eng: Engine, chatPath: string, message: string, op
 
   if (!text && opts.attached) await eng.store.saveChat(chatPath, chat);
   const attached = material ? `# File the learner attached (reference material): ${material.name}\n${material.text}\n\n` : "";
-  const input = `${attached}${askContext(chat, Math.max(s.maxChatWords, ASK_MIN_CONTEXT_WORDS))}\n\nReply to the learner's last message.\n`;
+  const whereLine = fmStr(chat.fm, "where");
+  const where = whereLine ? `# Where the learner was when they asked (context only; answer their question, do not quiz them)\n${whereLine}\n\n` : "";
+  const input = `${attached}${where}${askContext(chat, Math.max(s.maxChatWords, ASK_MIN_CONTEXT_WORDS))}\n\nReply to the learner's last message.\n`;
   const model = modelFor(s, "chatModel");
   const res = await eng.call({ model, effort: s.effort || undefined, system: await eng.store.skill("ask.md"), input, onSpawn: opts.onSpawn }, s);
 
