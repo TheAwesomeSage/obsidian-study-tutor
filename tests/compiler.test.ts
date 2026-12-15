@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CompileCancelled, DEFAULT_RATES, STAGE_VERSIONS, checkpointKey, compileCourse, describeEstimate, nextRates, objectiveBudget, sameObjective, specBudget, thinSource, type CompilerCache } from "../src/compiler";
+import { CompileCancelled, DEFAULT_RATES, STAGE_VERSIONS, checkpointKey, compileCourse, describeEstimate, nextRates, objectiveBudget, parseInferred, sameObjective, specBudget, thinSource, type CompilerCache } from "../src/compiler";
 import { parseTopic } from "../src/formats";
 import { canonicalPage, publicIPv4, readablePage, type ResearchProvider } from "../src/compile-research";
 import { indexSource, passageWindow } from "../src/compile-sources";
@@ -909,4 +909,34 @@ test("notes that are only a pointer to an unreadable page are refused before any
   await run({ mode: "spec", material: [{ name: "Spec", text: Array.from({ length: 12 }, (_, i) => `A${i + 1}: Explain requirement ${i + 1} of the module in full detail here.`).join("\n\n") }], call: spec.call });
   assert.equal(spec.inputs.plan[0].objectiveBudget, specBudget(12 * 11));
   assert.match(JSON.stringify(spec.inputs.plan[0]), /objectiveBudget/);
+});
+
+test("likely gaps: one extra call, kept only when tied to a real passage and not already planned, listed on the topic card and never taught", async () => {
+  const withSuggestions: Model = async o => {
+    const props = (o.jsonSchema as any).properties;
+    if (props.suggestions) {
+      const input = JSON.parse(o.input);
+      const p = input.passages[0];
+      return { structured: { suggestions: [
+        { text: "Pointer arithmetic on arrays", implied_by: p.id, why: "walking an array by pointer needs it" },
+        { text: "Invented elsewhere", implied_by: "no-such-passage", why: "x" },
+        { text: input.objectives[0], implied_by: p.id, why: "already planned" },
+      ] }, text: "", usage: zeroUsage() };
+    }
+    return fake()(o);
+  };
+  const c = counted(withSuggestions);
+  const r = await run({ material: [pointerNote], call: c.call, suggest: true });
+  assert.equal(c.n.review, 1, "one suggestion call");
+  assert.deepEqual(r.staged.inferred?.map(i => i.text), ["Pointer arithmetic on arrays"]);
+  const listed = parseInferred(r.topicBody);
+  assert.equal(listed.length, 1);
+  assert.equal(listed[0].text, "Pointer arithmetic on arrays");
+  assert.match(listed[0].quote, /pointer/i);
+  assert.ok(!r.staged.inventory.some(o => /arithmetic/.test(o.text)), "it is not an objective");
+  assert.ok(!parseTopic(`---\ntitle: x\n---\n${r.topicBody}`).subskills.some(s => /arithmetic/i.test(s.name)), "nor a subskill");
+  // Off by default, and never for a subject with no notes.
+  const off = counted(withSuggestions);
+  await run({ material: [pointerNote], call: off.call });
+  assert.equal(off.n.review, 0);
 });

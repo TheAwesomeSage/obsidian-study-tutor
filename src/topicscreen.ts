@@ -11,6 +11,7 @@ import { assessmentLine } from "./engine-assess";
 import { PROBE_MIN_SHOWN, type ProbeStatus } from "./probe";
 import { structureOf } from "./structures";
 import type { Screen, TutorView } from "./view";
+import { parseInferred } from "./compiler";
 import { MODE_INFO, button, chip, emptyState, iconButton, levelPips, panel, pct, progressBar } from "./ui";
 
 export class TopicScreen implements Screen {
@@ -107,6 +108,29 @@ export class TopicScreen implements Screen {
       const check = goal.body.createDiv({ cls: "st-actions st-outcome-check" });
       button(check, { label: "Check the outcome", icon: "clipboard-check", tone: "secondary", title: "Try the task on your own. A separate assessor marks it; levels are unchanged.", onClick: () => void v.startAssessment(dir) });
       void this.showAssessments(page, check, dir);
+    }
+
+    // ----- what the notes imply but never say: offered, never taught until chosen -----
+    const inferred = parseInferred(topic.body);
+    if (inferred.length) {
+      const box = panel(page, "Likely also needed");
+      box.tools.createSpan({ cls: "st-meta", text: "Inferred from your notes, not stated in them. Tick what to add." });
+      const ticks: { item: (typeof inferred)[number]; el: HTMLInputElement }[] = [];
+      const list = box.body.createDiv({ cls: "st-inferred" });
+      for (const item of inferred) {
+        const row = list.createEl("label", { cls: "st-inferred-item" });
+        const el = row.createEl("input", { attr: { type: "checkbox" } });
+        const text = row.createDiv();
+        text.createDiv({ text: item.text });
+        text.createDiv({ cls: "st-meta", text: `${item.why} From: "${item.quote}"` });
+        ticks.push({ item, el });
+      }
+      const add = button(box.body.createDiv({ cls: "st-actions" }), { label: "Add the ticked ones", icon: "plus", tone: "secondary", title: "One compile adds them as lessons marked beyond your notes (at most 4 at a time)." });
+      add.onclick = () => {
+        const chosen = ticks.filter(t => t.el.checked).map(t => t.item).slice(0, 4);
+        if (!chosen.length) { new Notice("Tick at least one item first."); return; }
+        void v.plugin.compileExpansion({ kind: "extension", anchorDir: dir, gap: `Inferred from the notes, not stated in them: ${chosen.map(c => `${c.text} (because ${c.why})`).join("; ")}`, maxObjectives: chosen.length }, dir);
+      };
     }
 
     // ----- concepts -----

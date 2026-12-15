@@ -225,6 +225,8 @@ export interface CompileRequest {
   truncated?: boolean;
   expansion?: CompileExpansionRequest;
   savedSources?: SourceRevision[];
+  /** One extra call: list what the notes imply but never state, for the learner to choose from. */
+  suggest?: boolean;
   /** A quick course for exam revision: target level 3 and revision style in Adaptive. */
   quick?: boolean;
   /** Asked before lessons are written, when there are many: how many objectives to keep, or null to stop. */

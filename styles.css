@@ -2175,3 +2175,6 @@
 .st-assistant-reply > :last-child { margin-bottom: 0; }
 .st-assistant-close { position: absolute; top: 6px; right: 6px; }
 .st-assistant-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.study-tutor .st-inferred { display: flex; flex-direction: column; gap: 8px; }
+.study-tutor .st-inferred-item { display: flex; gap: 10px; align-items: flex-start; cursor: pointer; }
+.study-tutor .st-inferred-item input { margin-top: 3px; }
