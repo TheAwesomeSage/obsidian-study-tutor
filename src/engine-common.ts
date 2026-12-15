@@ -85,6 +85,8 @@ export interface EngineSettings extends ModelProviderSettings {
   codePlacement?: boolean;
   /** Placement asks where it learns most across the prerequisite map, with an optional self-rating first (placement-model.ts). Off by default. */
   adaptivePlacement?: boolean;
+  /** Open a lesson on a new subskill with one unmarked guess (policy.ts "pretest"). Unset means on. */
+  pretestGuess?: boolean;
   /** Save one line per study turn to _logs/usage, for fitting the learner model (usage-log.ts). Default on. */
   recordUsage?: boolean;
   /** How the study policy weighs its components. Affects what is suggested, never what a level is. */

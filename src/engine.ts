@@ -186,7 +186,7 @@ export class Engine {
   // ---------- the study policy ----------
 
   /** Everything the policy looks at, gathered into one plain object that can be logged and replayed. */
-  private policyInput(p: { mode: Mode; state: LearnerState; pre: Prereqs; chat: Chat; session: SessionRecord; intent: Intent; questions: Question[]; external: ExternalPrereq[]; topic?: Topic; twins?: StructureTwin[] }): PolicyInput {
+  private policyInput(p: { mode: Mode; state: LearnerState; pre: Prereqs; chat: Chat; session: SessionRecord; intent: Intent; questions: Question[]; external: ExternalPrereq[]; topic?: Topic; twins?: StructureTwin[]; askedUnder?: string }): PolicyInput {
     const s = this.settings();
     const { state } = p;
     const today = this.today();
@@ -237,6 +237,7 @@ export class Engine {
         ...(unasked.length ? { uncovered: unasked.length, uncoveredNames: unasked.slice(0, 2).map((i) => ideaLabel(i, 60)) } : {}),
         ...(exam[n] ? { exam: exam[n] } : {}),
         ...(confident.has(n) ? { confidentMistake: true } : {}),
+        ...(state.attempts.some((a) => a.skill === n && a.activity === "pretest") ? { guessed: true } : {}),
         ...(shadow ? { shadow } : {}),
       };
     });
@@ -255,6 +256,8 @@ export class Engine {
       external: p.external.map((e) => ({ skill: e.skill, name: e.name, topic: e.topic, level: e.level, id: e.id })),
       checked: fmList(p.chat.fm, "checked").map(Number),
       prereqChecks: prereqChecks(p.chat),
+      ...(s.pretestGuess === false ? { pretest: false } : {}),
+      ...(p.askedUnder === "pretest" ? { pendingPretest: true } : {}),
     };
   }
 
@@ -499,7 +502,7 @@ export class Engine {
     const external = await this.store.externalPrereqs(dir, state.target);
     let decision: Decision | null = null;
     if (mode === "auto" || mode === "teach") {
-      const input = this.policyInput({ mode, state, pre, chat, session, intent, questions: await this.store.loadQuestions(dir), external, topic, twins: await this.store.structureTwins(dir, state.target) });
+      const input = this.policyInput({ mode, state, pre, chat, session, intent, questions: await this.store.loadQuestions(dir), external, topic, twins: await this.store.structureTwins(dir, state.target), askedUnder: before.pendingQuestion ? askedUnder : "" });
       decision = decide(input);
       if (decision.focus !== null && decision.focus in state.names && decision.focus !== state.focus) {
         state.focus = decision.focus;
@@ -768,6 +771,9 @@ export class Engine {
       // A mark that came back unreadable is an ungraded attempt, never a wrong one.
       else if (tagRaw !== null) [result, note] = ["ungraded", "The mark for this answer could not be read, so it was left ungraded."];
       if (result && result !== "ungraded" && result !== "skipped" && report.disagreed) [result, note] = ["ungraded", "SymPy disagreed with the maths in the reply that marked this answer, so it was left ungraded."];
+      // A guess before a lesson is kept, but never marked: it can count neither for nor against the level.
+      const guess = askedUnder === "pretest";
+      if (guess) [result, note] = ["ungraded", `A guess before the lesson, never marked.${tag && results.includes(tag.result as Outcome) && tag.result !== "ungraded" ? ` The tutor read it as ${String(tag.result)}.` : ""}`];
       if (result && skill !== null) {
         const fmConfidence = chat.fm.pending_confidence;
         const typed = /\bconfidence\s*:?\s*(100|\d{1,2})\s*%/i.exec(said);
@@ -776,7 +782,7 @@ export class Engine {
         const answeredAt = fmStr(chat.fm, "answered_at") || now;
         const seconds = before.askedAt ? Math.round((Date.parse(answeredAt) - Date.parse(before.askedAt)) / 1000) : NaN;
         const checkedBySympy = parsed.claims.length > 0 && decided > 0 && !report.disagreed;
-        const activity = ["independent-practice", "transfer", "guided-practice", "retrieval"].includes(askedUnder) ? askedUnder : askedUnder.startsWith("diagnose") ? "diagnosis" : afterTeaching ? "guided-practice" : mode === "auto" || mode === "teach" ? "guided-practice" : mode;
+        const activity = guess ? "pretest" : ["independent-practice", "transfer", "guided-practice", "retrieval"].includes(askedUnder) ? askedUnder : askedUnder.startsWith("diagnose") ? "diagnosis" : afterTeaching ? "guided-practice" : mode === "auto" || mode === "teach" ? "guided-practice" : mode;
         const assistance = [...new Set([...before.helpGiven, ...session.helpGiven, ...(afterTeaching ? ["asked straight after an explanation or worked example"] : [])])];
         marked = {
           id: `${chatPath}:${chat.messages.length}`,

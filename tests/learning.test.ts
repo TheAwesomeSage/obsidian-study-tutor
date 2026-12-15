@@ -327,7 +327,8 @@ test("the policy finishes an open step, checks prerequisites before assuming, an
   // The ladder, and the local paths.
   assert.deepEqual([decide(input({ skills: [skill({ n: 1 })], placementReady: true })).local], ["placement"]);
   assert.equal(decide(input({ skills: [skill({ n: 1 })] })).action, "diagnose");
-  assert.equal(decide(input({ skills: [skill({ n: 1, level: 1, supported: 1 })] })).action, "explain");
+  assert.equal(decide(input({ skills: [skill({ n: 1, level: 1, supported: 1 })] })).action, "pretest", "a guess before the first lesson");
+  assert.equal(decide(input({ skills: [skill({ n: 1, level: 1, supported: 1, guessed: true })] })).action, "explain");
   assert.equal(decide(input({ skills: [skill({ n: 1, level: 1, supported: 1, taught: true })] })).action, "worked-example");
   const practice = decide(input({ skills: [skill({ n: 1, level: 3, supported: 3, bankLeft: 2 })] }));
   assert.deepEqual([practice.action, practice.local], ["independent-practice", "bank"]);
@@ -345,7 +346,8 @@ test("Learn mode teaches, keeps examples available, and only suggests unaided pr
     assert.ok(LEARN_ACTIONS.includes(d.action), `${d.action} is a teaching action`);
     assert.equal(d.local, null);
   }
-  assert.equal(decide(input({ mode: "teach", skills: [skill({ n: 1 })] })).action, "explain", "a new idea is explained, not examined");
+  assert.equal(decide(input({ mode: "teach", skills: [skill({ n: 1 })] })).action, "pretest", "a new idea opens with an unmarked guess");
+  assert.equal(decide(input({ mode: "teach", skills: [skill({ n: 1, guessed: true })] })).action, "explain", "then it is explained, not examined");
   const ready = decide(input({ mode: "teach", skills: [skill({ n: 1, level: 3, supported: 3 })] }));
   assert.deepEqual([ready.action, ready.suggestIndependent], ["guided-practice", true]);
   assert.match(ready.constraint, /Learn mode stays within/);
@@ -380,7 +382,7 @@ test("weights rank what to study and are replayable against logged cases; they c
 // ---------- engine paths ----------
 
 test("Adaptive mode places a new learner with code, practises from the bank, and calls the model only for teaching", async () => {
-  const t = await setup();
+  const t = await setup({ settings: { pretestGuess: false } });
   const chat = await t.chatIn("auto");
   let r = await t.engine.study(t.dir, chat, "");
   assert.equal(r.local, true);
@@ -936,7 +938,7 @@ test("tools validate input, time out, cancel and report failures as results", as
 });
 
 test("source excerpts are sent only when a step needs them, quoted exactly", async () => {
-  const t = await setup();
+  const t = await setup({ settings: { pretestGuess: false } });
   t.engine.readNote = async (name) => (name === "Calc notes" ? "Unrelated paragraph about the history of the calculus and who invented it.\n\nThe derivative of $x^n$ is $nx^{n-1}$, which my lecturer calls the power rule for derivatives.\n\nShopping list." : null);
   const state = await t.store.loadState(t.dir, 4);
   state.levels = { 1: 3, 2: 1, 3: null };
@@ -2330,4 +2332,45 @@ test("delayed checks are brought forward so they land before the exam, and the l
   const topic = { examDate: "2026-12-01", objectives: [{ id: "O1", text: "", source: "", exam: { date: "2026-11-20" } }, { id: "O2", text: "", source: "" }], subskills: [{ n: 1, objectives: ["O1"] }, { n: 2, objectives: ["o2"] }, { n: 3 }] } as unknown as F.Topic;
   assert.deepEqual(F.examDatesOf(topic), { 1: ["2026-11-20"], 2: ["2026-12-01"], 3: ["2026-12-01"] });
   assert.deepEqual(F.examDatesOf({ ...topic, examDate: undefined, objectives: [] }), {});
+});
+
+// ---------- a guess before the lesson ----------
+
+test("a lesson on something new opens with one unmarked guess, in Learn and Adaptive, and it can be switched off", () => {
+  const fresh = [skill({ n: 1, level: null })];
+  assert.equal(decide(input({ mode: "teach", skills: fresh })).action, "pretest");
+  assert.equal(decide(input({ mode: "auto", skills: fresh })).action, "diagnose", "Adaptive still finds the starting point first");
+  assert.equal(decide(input({ mode: "auto", skills: [skill({ n: 1, level: 1 })] })).action, "pretest", "and guesses before its first lesson");
+  assert.equal(decide(input({ mode: "teach", skills: [skill({ n: 1, level: null, guessed: true })] })).action, "explain", "one guess per concept");
+  assert.equal(decide(input({ mode: "teach", skills: [skill({ n: 1, level: 1, taught: true })] })).action, "worked-example", "not once it has been taught");
+  assert.equal(decide(input({ mode: "teach", skills: fresh, pretest: false })).action, "explain", "off in settings");
+  assert.ok(LEARN_ACTIONS.includes("pretest"));
+  // Answering the guess, or skipping it, goes straight into the lesson: there is nothing to check.
+  for (const intent of ["attempt", "skip", "reveal"] as const) {
+    const d = decide(input({ mode: "teach", skills: fresh, focus: 1, pending: true, intent, pendingPretest: true }));
+    assert.equal(d.action, "explain", intent);
+    assert.match(d.reason, /not marked/);
+  }
+  assert.equal(decide(input({ mode: "teach", skills: fresh, focus: 1, pending: true, intent: "hint", pendingPretest: true })).action, "hint");
+});
+
+test("the guess is recorded as an ungraded pretest, whatever the tutor's mark says, and moves nothing", async () => {
+  const t = await setup();
+  const chat = await t.chatIn("teach");
+  t.replies.push(`Plan: limits. First a guess, not marked: what do you think $\\lim_{x\\to 0} \\frac{\\sin x}{x}$ is?\n${session('{"pendingQuestion":"What do you think the limit of sin x / x at 0 is?","helpGiven":[],"nextAction":"check","completedStep":false}')}`);
+  const r1 = await t.engine.study(t.dir, chat, "");
+  assert.equal(r1.decision?.action, "pretest");
+  // The tutor wrongly marks it; code keeps it ungraded.
+  t.replies.push(`Good guess to start from. Here is why...\n<attempt>{"skill":1,"result":"incorrect","assisted":false,"transfer":false}</attempt>\nYour turn: what is the limit of $x^2$ at 2?\n${session('{"pendingQuestion":"What is the limit of x^2 at 2?","helpGiven":[],"nextAction":"check","completedStep":false}')}`);
+  const r2 = await t.engine.study(t.dir, chat, "0", { confidence: 0.9 });
+  assert.equal(r2.decision?.action, "explain", "the answer leads straight into the lesson");
+  assert.equal(r2.attempt?.activity, "pretest");
+  assert.equal(r2.attempt?.result, "ungraded");
+  assert.match(r2.attempt?.note ?? "", /never marked.*incorrect/);
+  const s = await t.store.loadState(t.dir, 4);
+  const e = skillEvidence(s.attempts, 1);
+  assert.equal(e.graded, 0);
+  assert.equal(e.independent, 0);
+  assert.equal(e.recentFailures, 0);
+  assert.equal(s.levels[1], 1, "the lesson that followed puts it at 1, and no lower or higher");
 });

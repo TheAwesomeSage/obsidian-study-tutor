@@ -45,6 +45,8 @@ export interface TutorSettings extends EngineSettings {
   adaptivePlacement: boolean;
   /** Save one line per study turn in Study Tutor/_logs/usage, for fitting the learner model to this learner. */
   recordUsage: boolean;
+  /** Open a lesson on a new subskill with one unmarked guess. On by default. */
+  pretestGuess: boolean;
   /** How the study policy weighs its components when choosing what to suggest. */
   weights: PolicyWeights;
   /** Minutes available for this sitting, chosen on the home screen. */
@@ -113,6 +115,7 @@ const DEFAULTS: TutorSettings = {
   codePlacement: true,
   adaptivePlacement: false,
   recordUsage: true,
+  pretestGuess: true,
   smartRouting: true,
   hardEffort: "high",
   weights: { ...DEFAULT_WEIGHTS },
@@ -835,6 +838,15 @@ class TutorSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl).setName("Study policy").setHeading();
+    new Setting(containerEl)
+      .setName("Guess before a lesson")
+      .setDesc("In Learn and Adaptive, a lesson on something new opens with one quick question to guess at. Trying first, even wrongly, helps the lesson stick. The guess is never marked and never counts against a level.")
+      .addToggle((t) =>
+        t.setValue(s.pretestGuess !== false).onChange(async (v) => {
+          s.pretestGuess = v;
+          await this.plugin.save();
+        }),
+      );
     new Setting(containerEl).setDesc("These weights decide which concept Adaptive mode and the home screen suggest next. They only rank suggestions. A level changes through marked answers and nothing else, whatever the weights are. 0 switches a component off.").addButton((b) =>
       b.setButtonText("Reset to defaults").onClick(async () => {
         s.weights = { ...DEFAULT_WEIGHTS };

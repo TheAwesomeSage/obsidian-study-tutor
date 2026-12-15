@@ -55,6 +55,7 @@ export const WEIGHT_LABELS: Record<keyof PolicyWeights, [string, string]> = {
 
 export type Action =
   | "diagnose"
+  | "pretest"
   | "diagnose-prerequisite"
   | "diagnose-error"
   | "explain"
@@ -73,6 +74,7 @@ export type Action =
 
 export const ACTION_LABEL: Record<Action, string> = {
   diagnose: "Diagnosis",
+  pretest: "Guess first",
   "diagnose-prerequisite": "Prerequisite check",
   "diagnose-error": "Error diagnosis",
   explain: "Explanation",
@@ -93,6 +95,7 @@ export const ACTION_LABEL: Record<Action, string> = {
 /** What each action asks of the model, sent with the turn. */
 export const ACTION_GUIDE: Record<Action, string> = {
   diagnose: "Ask one short question that shows whether the learner can already do this. Teach nothing yet.",
+  pretest: "Before teaching, ask one short question on the idea about to be taught, so the learner makes a guess first. Say plainly, in one line, that it is a guess, that it is not marked and never counts against them, and that \"no idea\" is a fine answer. Teach nothing yet and end the message with the question. Do not add an <attempt> tag.",
   "diagnose-prerequisite": "Before anything else, ask one short question on the prerequisite named in the reason. Do not assume it is weak or strong until the learner has answered.",
   "diagnose-error": "Find the cause of the recent error with one narrower question before choosing how to help.",
   explain: "Teach the idea: why it matters, the idea in plain words and then in notation, one fully worked example, then one question for the learner to try.",
@@ -111,7 +114,7 @@ export const ACTION_GUIDE: Record<Action, string> = {
 };
 
 /** The actions Learn mode may take. It teaches; it does not examine. */
-export const LEARN_ACTIONS: Action[] = ["diagnose-prerequisite", "explain", "worked-example", "re-explain", "hint", "guided-practice", "check", "continue"];
+export const LEARN_ACTIONS: Action[] = ["pretest", "diagnose-prerequisite", "explain", "worked-example", "re-explain", "hint", "guided-practice", "check", "continue"];
 
 export interface SkillInput {
   n: number;
@@ -169,6 +172,8 @@ export interface SkillInput {
    * ranking, so the subskill moves up the queue. It never changes a level.
    */
   confidentMistake?: boolean;
+  /** The learner has already made an unmarked guess on this subskill before its lesson. */
+  guessed?: boolean;
   /**
    * Shadow measurement (bkt.ts), logged with the decision so it can be re-scored later.
    * decide() never reads it, and a test holds it to that.
@@ -227,6 +232,10 @@ export interface PolicyInput {
   prereqChecks?: Record<string, PrereqCheck>;
   /** The subskill of a run of unaided bank practice whose last answer was right, when one is under way. */
   continuing?: number | null;
+  /** Open a lesson on a new subskill with one unmarked guess. Unset means on. */
+  pretest?: boolean;
+  /** The open question is that guess: answering it leads straight into the lesson. */
+  pendingPretest?: boolean;
 }
 
 export interface Score {
@@ -411,6 +420,11 @@ export function decide(p: PolicyInput): Decision {
   // 1. The open step.
   if (p.pending && !p.completedStep && p.intent !== "switch") {
     const rule = "an open step is finished before another starts";
+    // The guess before a lesson is never marked: answering it, or skipping it, leads straight into the lesson.
+    if (p.pendingPretest && (p.intent === "attempt" || p.intent === "skip" || p.intent === "reveal")) {
+      const k = p.focus !== null ? by.get(p.focus) : undefined;
+      return out("explain", p.focus, `You made your guess${k ? ` on ${k.name}` : ""}. It is not marked; the lesson starts from it.`, "a guess before a lesson is never marked and never counts against the level");
+    }
     if (p.intent === "attempt") return out("check", p.focus, "You answered the open question, so it is checked first.", rule);
     if (p.intent === "hint") return out("hint", p.focus, "You asked for help with the open question.", rule);
     if (p.intent === "reveal" || p.intent === "skip") return out("worked-example", p.focus, "You asked to see the answer, so it is shown and worked through. This attempt will not count as unaided.", "an assessment solution is shown only after an attempt or an explicit skip");
@@ -475,6 +489,11 @@ export function decide(p: PolicyInput): Decision {
   }
 
   const level = s.level;
+  // A lesson on something new opens with one unmarked guess: trying first helps the lesson stick.
+  const guessFirst = p.pretest !== false && !s.taught && !s.guessed && (level === null ? p.mode === "teach" : level <= 1);
+  if (guessFirst && !(s.bridge && p.mode !== "teach")) {
+    return out("pretest", s.n, `${why}Before ${s.name} is taught, one quick guess. It is not marked and never counts against you.`, "a guess before a lesson is never marked and never counts against the level");
+  }
   // A concept with the same deep structure as one the learner can already do elsewhere is bridged
   // from it once, before it is taught: the answer shows what carries over, and the lesson starts from it.
   if (s.bridge && p.mode !== "teach" && (level === null ? !p.placementReady : level <= 1)) {

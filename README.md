@@ -49,7 +49,7 @@ The progress notice has a **Cancel** button. Finished source work is cached for 
 ### Study modes
 
 - **Adaptive.** A study guide chooses each step: a quick check, an explanation, a hint, practice or a transfer question. It finishes one step before starting another. A new learner is placed with one question-bank question per concept, and unaided practice comes from the bank. Both are marked by the plugin with no tokens. A prerequisite in another topic is checked with one short question before it is assumed.
-- **Learn.** Lessons on material you have not met: why it matters, the idea, a worked example, a diagram where it helps, the common pitfall, then a problem with help on hand. It stays within explanation, examples and guided practice, and says when you look ready to practise unaided.
+- **Learn.** Lessons on material you have not met, each opening with one quick guess that is never marked: why it matters, the idea, a worked example, a diagram where it helps, the common pitfall, then a problem with help on hand. It stays within explanation, examples and guided practice, and says when you look ready to practise unaided.
 - **Practise.** Strict questions from the question bank, weakest concepts first. Multiple-choice and exact short answers are marked by the plugin with no tokens; an answer that needs judgement costs a small grading call. When the bank runs out, the model writes fresh questions.
 - **Master.** Socratic tutoring, one question at a time. The most thorough mode, and the one that uses the most tokens. Start it from the topic page or the Study screen's mode menu.
 - **Ask.** Direct answers to anything about the topic, grounded in your notes.

@@ -104,6 +104,7 @@ Explicit rules come before the ranking, in this order:
 5. Each concept has a next delayed check: 1, 3, 7, 14, 30 and then 60 days after its last unaided success, by how many separate days in a row it has been answered correctly without help, and the next day after an unaided failure. A due check is part of Adaptive study. Helped work never moves it. These intervals are a starting hypothesis, to be tuned against later unaided answers.
 6. A transfer question is set only when it can count: not on the same day as the first unaided success. A transfer question on a later day is also the delayed check.
 7. On the way to level 5, Adaptive asks you to teach the idea back and to handle an edge case.
+8. A lesson on a concept you have not been taught opens with one guess (Learn, and Adaptive below level 2). Trying first, even wrongly, helps the lesson that follows. The guess is recorded as ungraded with the activity `pretest`, so it counts neither for nor against a level, an estimate, calibration or a card, and answering it (or skipping it) leads straight into the lesson. One guess per concept; it can be switched off in settings.
 
 The home screen's suggestion is the decision Adaptive study would make first on that topic, so the two always agree. Flashcards are item recall, kept apart from concept evidence: they come first only when nothing pressing (a lapse, a due delayed check, an unchecked prerequisite) is waiting.
 
