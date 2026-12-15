@@ -2395,3 +2395,71 @@ test("question families: in Learn mode, after the lesson, Continue brings a fade
   assert.deepEqual([a.attempt!.activity, a.attempt!.assisted, a.attempt!.mode], ["guided-practice", true, "teach"]);
   assert.equal(calls(), 0, "no model call for the faded example");
 });
+
+// ---------- interleaving related methods ----------
+
+test("related subskills come from contrasts on the card and from a shared prerequisite", async () => {
+  const { relatedSubskills } = await import("../src/policy");
+  const subs = [{ n: 1 }, { n: 2 }, { n: 3 }, { n: 4, relations: [{ type: "contrasts_with", n: 1 }] }, { n: 5 }];
+  const pre = { 2: [1], 3: [1], 4: [], 5: [2] };
+  assert.deepEqual(relatedSubskills(subs, pre), { 4: [1], 1: [4], 2: [3], 3: [2] });
+});
+
+test("Adaptive mixes two related methods once each has been done unaided, and not in Learn, nor twice a day, nor when switched off", () => {
+  const a = skill({ n: 2, level: 3, supported: 3, independent: 1, independentCorrect: 1, related: [3], daysSince: 1, bankLeft: 2 });
+  const b = skill({ n: 3, level: 3, supported: 3, independent: 1, independentCorrect: 1, related: [2], daysSince: 4, bankLeft: 2 });
+  const d = decide(input({ skills: [a, b], focus: 2 }));
+  assert.equal(d.action, "interleave");
+  assert.deepEqual(d.pair, [3, 2], "the question is on the one practised unaided longer ago");
+  assert.equal(d.focus, 3);
+  assert.equal(d.local, "bank");
+  assert.match(d.reason, /S2 and S3 are easy to mix up/);
+  assert.notEqual(decide(input({ skills: [a, { ...b, independentCorrect: 0 }], focus: 2 })).action, "interleave", "not before both have an unaided success");
+  assert.notEqual(decide(input({ skills: [a, { ...b, mixedToday: true }], focus: 2 })).action, "interleave");
+  assert.notEqual(decide(input({ skills: [a, b], focus: 2, interleave: false })).action, "interleave");
+  assert.notEqual(decide(input({ mode: "teach", skills: [a, b], focus: 2 })).action, "interleave");
+  assert.notEqual(decide(input({ skills: [{ ...a, checkDue: true, level: 4, supported: 4 }, b], focus: 2 })).action, "interleave", "a due check comes first");
+});
+
+test("a mixed bank question asks which method first, marks the choice and the answer by code, and records an interleaved answer", async () => {
+  const fs = new MemFS();
+  const store = new Store(fs, "Tutor", () => "2026-11-20");
+  const settings: any = { claudePath: "", chatModel: "sonnet", compileModel: "sonnet", utilityModel: "haiku", effort: "low", targetLevel: 4, maxChatWords: 600, maxTopicWords: 2000, singlePassWords: 6000, smartRouting: false, hardEffort: "high", bankQuiz: true, codePlacement: true };
+  const engine = new Engine(store, () => settings, () => "2026-11-20");
+  let calls = 0;
+  (engine as any).call = async () => { calls++; return { text: "ok", usage }; };
+  const bank = ["### Q1\nsubskill: 2\ntype: short\nquestion: Differentiate $x^5$.\nanswer: 5x^4\nexplanation: Power rule.\n", "### Q2\nsubskill: 3\ntype: short\nquestion: Differentiate $(2x+1)^3$.\nanswer: 6(2x+1)^2\nexplanation: Chain rule.\n", "### Q3\nsubskill: 3\ntype: short\nquestion: Differentiate $(3x+1)^2$.\nanswer: 6(3x+1)\nexplanation: Chain rule.\n"].join("\n");
+  const dir = await store.saveCompiled({ title: "Calculus", fm: { subject: "none" }, topicBody: CARD([["Limits", "none"], ["Power rule", "1"], ["Chain rule", "1"]]), questionsBody: bank, target: 4 });
+  const st = await store.loadState(dir, 4);
+  st.levels = { 1: 4, 2: 3, 3: 3 };
+  st.taught = { 1: "2026-11-01", 2: "2026-11-01", 3: "2026-11-01" };
+  // Unaided successes on two separate days each, so no delayed check is due today.
+  st.attempts.push(attempt({ id: "p1", skill: 2, concept: st.concepts[2], questionId: "old-p1", timestamp: "2026-11-17T10:00:00.000Z" }), attempt({ id: "p2", skill: 2, concept: st.concepts[2], questionId: "old-p2", timestamp: "2026-11-19T10:00:00.000Z" }));
+  st.attempts.push(attempt({ id: "c1", skill: 3, concept: st.concepts[3], questionId: "old-c1", timestamp: "2026-11-15T10:00:00.000Z" }), attempt({ id: "c2", skill: 3, concept: st.concepts[3], questionId: "old-c2", timestamp: "2026-11-18T10:00:00.000Z" }));
+  st.attempts.push(attempt({ id: "l1", skill: 1, concept: st.concepts[1], questionId: "old-l1", timestamp: "2026-11-15T10:00:00.000Z" }), attempt({ id: "l2", skill: 1, concept: st.concepts[1], questionId: "old-l2", timestamp: "2026-11-16T10:00:00.000Z" }));
+  st.focus = 2;
+  await store.saveState(dir, st);
+  const chat = await store.newChat(dir, "Calculus", "auto", new Date(2026, 10, 20, 9, 0));
+  const r = await engine.study(dir, chat, "");
+  assert.equal(r.decision?.action, "interleave");
+  assert.deepEqual(r.decision?.pair, [3, 2]);
+  assert.match(r.reply, /\*\*Mixed practice\*\*/);
+  assert.match(r.reply, /- A\. Chain rule\n- B\. Power rule/);
+  assert.doesNotMatch(r.reply, /\*\*Chain rule\*\*/, "the heading does not give the method away");
+
+  const choice = await engine.study(dir, chat, "B, it is a power");
+  assert.match(choice.reply, /Not that one\.\*\* This needs Chain rule/);
+  const answer = F.fmStr((await store.loadChat(chat)).fm, "card") === "Q2" ? "6(2x+1)^2" : "6(3x+1)";
+  const marked = await engine.study(dir, chat, answer);
+  assert.match(marked.reply, /\*\*Correct\.\*\*/);
+  assert.equal(marked.attempt?.activity, "interleaved");
+  assert.equal(marked.attempt?.skill, 3);
+  assert.equal(marked.attempt?.assisted, true, "a wrong choice of method makes the answer helped");
+  assert.match(marked.attempt?.note ?? "", /Mixed with Power rule: the method was chosen wrongly/);
+  assert.equal(calls, 0);
+  const chatNow = await store.loadChat(chat);
+  assert.equal(F.fmStr(chatNow.fm, "mixed"), "");
+  // Mixed once today: not again until tomorrow.
+  const again = await engine.plan(dir, chatNow, "auto", "");
+  assert.notEqual(again.action, "interleave");
+});

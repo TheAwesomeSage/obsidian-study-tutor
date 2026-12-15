@@ -9,7 +9,7 @@ import { Attempt, EVIDENCE_RULES, Grading, Outcome, checkDue, recordAttempt } fr
 import { Move, coverageBrief, coverageOf, ideaLabel, ideaOf, nextMove } from "./coverage";
 import { secondsPerItem } from "./scheduler";
 import { Chat, LearnerState, Mode, NextStep, Prereqs, Question, Topic, dueCount, objectiveStamp, applyStateUpdate, chatWords, extractStateTrailer, fmList, fmStr, mastery, placementQuestions, prereqGaps, setLevel, ymd } from "./formats";
-import { ACTION_GUIDE, DEFAULT_WEIGHTS, Decision, POLICY_VERSION, PolicyInput, decide, examSignals, homeStep } from "./policy";
+import { ACTION_GUIDE, DEFAULT_WEIGHTS, Decision, POLICY_VERSION, PolicyInput, decide, examSignals, homeStep, relatedSubskills } from "./policy";
 import { bktShadow, mcqOptions } from "./bkt";
 import { activityBrief, calibrationCue, COACH_RULE, confidentMistakes } from "./learning-context";
 import type { ResearchProvider } from "./compile-research";
@@ -198,6 +198,7 @@ export class Engine {
     const exam = p.topic ? examSignals(p.topic, today) : {};
     const options = mcqOptions(p.questions);
     const confident = confidentMistakes(state.attempts, today);
+    const related = relatedSubskills(p.topic?.subskills ?? [], p.pre);
     // A twin the learner can do on their own is a bridge, until a bridge has been answered on this concept.
     const bridgeFor = (n: number): { bridge?: { id: string; name: string; topic: string } } => {
       if (state.attempts.some((a) => a.skill === n && a.transferFrom)) return {};
@@ -238,6 +239,8 @@ export class Engine {
         ...(exam[n] ? { exam: exam[n] } : {}),
         ...(confident.has(n) ? { confidentMistake: true } : {}),
         ...(state.attempts.some((a) => a.skill === n && a.activity === "pretest") ? { guessed: true } : {}),
+        ...(related[n]?.length ? { related: related[n] } : {}),
+        ...(state.attempts.some((a) => a.skill === n && a.activity === "interleaved" && a.timestamp.slice(0, 10) === today) ? { mixedToday: true } : {}),
         ...(shadow ? { shadow } : {}),
       };
     });
@@ -257,6 +260,7 @@ export class Engine {
       checked: fmList(p.chat.fm, "checked").map(Number),
       prereqChecks: prereqChecks(p.chat),
       ...(s.pretestGuess === false ? { pretest: false } : {}),
+      ...(s.interleave === false ? { interleave: false } : {}),
       ...(p.askedUnder === "pretest" ? { pendingPretest: true } : {}),
     };
   }
@@ -791,7 +795,7 @@ export class Engine {
         const answeredAt = fmStr(chat.fm, "answered_at") || now;
         const seconds = before.askedAt ? Math.round((Date.parse(answeredAt) - Date.parse(before.askedAt)) / 1000) : NaN;
         const checkedBySympy = parsed.claims.length > 0 && decided > 0 && !report.disagreed;
-        const activity = guess ? "pretest" : ["independent-practice", "transfer", "guided-practice", "retrieval"].includes(askedUnder) ? askedUnder : askedUnder.startsWith("diagnose") ? "diagnosis" : afterTeaching ? "guided-practice" : mode === "auto" || mode === "teach" ? "guided-practice" : mode;
+        const activity = guess ? "pretest" : askedUnder === "interleave" ? "interleaved" : ["independent-practice", "transfer", "guided-practice", "retrieval"].includes(askedUnder) ? askedUnder : askedUnder.startsWith("diagnose") ? "diagnosis" : afterTeaching ? "guided-practice" : mode === "auto" || mode === "teach" ? "guided-practice" : mode;
         const assistance = [...new Set([...before.helpGiven, ...session.helpGiven, ...(afterTeaching ? ["asked straight after an explanation or worked example"] : [])])];
         marked = {
           id: `${chatPath}:${chat.messages.length}`,

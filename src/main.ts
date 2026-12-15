@@ -47,6 +47,8 @@ export interface TutorSettings extends EngineSettings {
   recordUsage: boolean;
   /** Open a lesson on a new subskill with one unmarked guess. On by default. */
   pretestGuess: boolean;
+  /** Mix related methods once each has been done unaided. On by default. */
+  interleave: boolean;
   /** How the study policy weighs its components when choosing what to suggest. */
   weights: PolicyWeights;
   /** Minutes available for this sitting, chosen on the home screen. */
@@ -116,6 +118,7 @@ const DEFAULTS: TutorSettings = {
   adaptivePlacement: false,
   recordUsage: true,
   pretestGuess: true,
+  interleave: true,
   smartRouting: true,
   hardEffort: "high",
   weights: { ...DEFAULT_WEIGHTS },
@@ -844,6 +847,15 @@ class TutorSettingTab extends PluginSettingTab {
       .addToggle((t) =>
         t.setValue(s.pretestGuess !== false).onChange(async (v) => {
           s.pretestGuess = v;
+          await this.plugin.save();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Mix related methods")
+      .setDesc("In Adaptive, once you can do two easily confused subskills on your own (ones the topic card says contrast, or that build on the same thing), some questions mix them: you say which method applies and why, then solve it. Choosing the method is the skill an exam tests and blocked practice never does.")
+      .addToggle((t) =>
+        t.setValue(s.interleave !== false).onChange(async (v) => {
+          s.interleave = v;
           await this.plugin.save();
         }),
       );

@@ -21,8 +21,12 @@ import { BKT_DEFAULTS, BktParams, BrierComparison, bktAll, bktTrace, brierCompar
  *      fixed bounds, with the reason in the decision, and unaided practice suggests the exam's
  *      minutes. Without exam metadata every decision is unchanged, so logs stay comparable; BKT is
  *      logged in shadow and never read. Bump to 4 if exam-weighted logs must be told apart.
+ *   4  every idea in a subskill is asked before it counts as covered (coverage.ts)
+ *   5  an unchecked confident mistake raises its subskill's rank; a lesson on something new opens
+ *      with an unmarked guess ("pretest"); related methods each done unaided are mixed
+ *      ("interleave"); Learn mode may serve the bank's faded examples
  */
-export const POLICY_VERSION = 4;
+export const POLICY_VERSION = 5;
 
 export interface PolicyWeights {
   /** Exam relevance: the study priority set per concept. */
@@ -65,6 +69,7 @@ export type Action =
   | "guided-practice"
   | "independent-practice"
   | "transfer"
+  | "interleave"
   | "bridge"
   | "retrieval"
   | "teach-back"
@@ -84,6 +89,7 @@ export const ACTION_LABEL: Record<Action, string> = {
   "guided-practice": "Guided practice",
   "independent-practice": "Independent practice",
   transfer: "Transfer question",
+  interleave: "Mixed practice",
   bridge: "Bridge from another topic",
   retrieval: "Retrieval check",
   "teach-back": "Teach it back",
@@ -105,6 +111,7 @@ export const ACTION_GUIDE: Record<Action, string> = {
   "guided-practice": "Set one problem and support the learner through it, giving graduated hints only when asked or when they are stuck.",
   "independent-practice": "Set one fresh problem. Give no hint, example or method before the attempt.",
   transfer: "Set one unfamiliar problem that uses the idea in a new setting. Give no hints.",
+  interleave: "Two related methods are being mixed (named in the reason). Set one fresh problem that needs the subskill in focus, without naming it or hinting which method applies. Ask the learner which of the two methods applies and why, then to solve it. Give no hints. When marking, record the attempt on the subskill in focus and say in one line whether they chose the right method and whether their reason holds.",
   bridge: "Code puts a question asking the learner to carry over a concept from another topic with the same deep structure, before this one is taught. The separate assessor marks it.",
   retrieval: "Ask one recall question on this material without warning and without hints.",
   "teach-back": "Ask the learner to explain the idea as if teaching a classmate: what it says, why it holds, and one example of their own. Give no explanation or example before the attempt. When marking, judge accuracy, completeness and whether someone could learn from it.",
@@ -175,6 +182,13 @@ export interface SkillInput {
   /** The learner has already made an unmarked guess on this subskill before its lesson. */
   guessed?: boolean;
   /**
+   * Subskills easily confused with this one: those the card says it contrasts with, then those that
+   * share a direct prerequisite with it. Interleaving draws its partner from these.
+   */
+  related?: number[];
+  /** A mixed question on this subskill was answered today. */
+  mixedToday?: boolean;
+  /**
    * Shadow measurement (bkt.ts), logged with the decision so it can be re-scored later.
    * decide() never reads it, and a test holds it to that.
    */
@@ -234,6 +248,8 @@ export interface PolicyInput {
   continuing?: number | null;
   /** Open a lesson on a new subskill with one unmarked guess. Unset means on. */
   pretest?: boolean;
+  /** Mix related methods once each has been done unaided. Unset means on. */
+  interleave?: boolean;
   /** The open question is that guess: answering it leads straight into the lesson. */
   pendingPretest?: boolean;
 }
@@ -276,6 +292,32 @@ export interface Decision {
   timed?: number;
   /** For a bridge: the stable id of the concept in another topic it carries over. */
   bridgeFrom?: string;
+  /** For mixed practice: the subskill the question is on (the focus), then the one it is mixed with. */
+  pair?: [number, number];
+}
+
+/**
+ * Subskills easily confused with each one: those its card says it contrasts with (either way round),
+ * then those sharing a direct prerequisite with it, where neither rests directly on the other.
+ */
+export function relatedSubskills(subskills: { n: number; relations?: { type: string; n: number }[] }[], pre: Record<number, number[]>): Record<number, number[]> {
+  const ns = subskills.map((x) => x.n);
+  const out: Record<number, number[]> = {};
+  const add = (a: number, b: number) => {
+    if (a === b || !ns.includes(a) || !ns.includes(b)) return;
+    const list = out[a] ?? (out[a] = []);
+    if (!list.includes(b)) list.push(b);
+  };
+  for (const x of subskills) for (const r of x.relations ?? []) if (r.type === "contrasts_with") {
+    add(x.n, r.n);
+    add(r.n, x.n);
+  }
+  for (const a of ns) for (const b of ns) {
+    const pa = pre[a] ?? [];
+    const pb = pre[b] ?? [];
+    if (a !== b && pa.some((q) => pb.includes(q)) && !pa.includes(b) && !pb.includes(a)) add(a, b);
+  }
+  return out;
 }
 
 /** Level a prerequisite must hold before what builds on it is taught. */
@@ -506,6 +548,16 @@ export function decide(p: PolicyInput): Decision {
   const faded = s.faded ? "bank" : null;
   if (level <= 1) return out(s.taught ? "worked-example" : "explain", s.n, `${why}${s.name} is new to you${s.taught ? ", so another worked example comes before practice" : ", so it is explained with a worked example first"}.`, "", s.taught ? faded : null);
   if (s.lapse || s.recentFailures >= 2) return out("diagnose-error", s.n, `${why}Your recent unaided answers on ${s.name} were wrong, so the cause is found before more practice.`);
+  // Two related methods each done unaided: mix them, so the learner has to choose which applies.
+  const steady = (k: SkillInput) => (k.level ?? 0) >= 3 && k.independentCorrect >= 1 && !k.mixedToday && !k.lapse && k.recentFailures < 2;
+  const partner = p.mode === "auto" && p.interleave !== false && steady(s) && !s.checkDue && !s.recheck ? (s.related ?? []).map((n) => by.get(n)).find((o): o is SkillInput => !!o && o.n !== s.n && steady(o)) : undefined;
+  if (partner) {
+    // The question is on whichever was practised unaided longer ago; the reason names both in a fixed order, so it does not tell.
+    const [on, other] = (partner.daysSince ?? 0) > (s.daysSince ?? 0) ? [partner, s] : [s, partner];
+    const names = [s.name, partner.name].sort((a, b) => a.localeCompare(b));
+    const d = out("interleave", on.n, `${why}${names[0]} and ${names[1]} are easy to mix up, and you have done each without help. A mixed question: say which applies and why, then solve it.`, "related methods are mixed once each has been done unaided", on.bankLeft > 0 ? "bank" : null);
+    return { ...d, pair: [on.n, other.n] };
+  }
   if (level === 2) return out("guided-practice", s.n, `${why}You can follow ${s.name}, so the next step is practice with help on hand.`, "", faded);
   const backed = level <= s.supported;
   const bank = s.bankLeft > 0 ? "bank" : null;

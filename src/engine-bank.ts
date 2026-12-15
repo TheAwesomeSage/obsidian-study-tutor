@@ -558,6 +558,29 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
 
   const state = await eng.store.loadState(dir, s.targetLevel);
   const today = eng.today();
+  // Mixed practice asks which method applies before the problem is solved. The choice is marked
+  // here by code; the answer that follows is marked as usual, as helped work if the choice was wrong.
+  const mixed = mixedPair(chat, state);
+  if (pending && mixed && fmStr(chat.fm, "mixed_step") === "choose" && (text || last?.role === "you")) {
+    const said = text || last!.text;
+    if (text) chat.messages.push({ role: "you", text });
+    const letter = parseMcqReply(said, 2);
+    const options = mixedOptions(mixed, state);
+    const gaveUp = !letter && givesUp(said);
+    let reply: string;
+    if (!letter && !gaveUp) reply = `Reply with **A** or **B** first (you can add why after the letter), then you solve it.`;
+    else {
+      const right = !!letter && options[letter.charCodeAt(0) - 65] === mixed[0];
+      chat.fm.mixed_step = "answer";
+      chat.fm.mixed_right = right ? "yes" : "no";
+      reply = right
+        ? `**Right method:** this needs ${state.names[mixed[0]]}. Now solve it.\n\n${pending.question}`
+        : `**Not that one.** This needs ${state.names[mixed[0]]}, not ${state.names[mixed[1]]}. Look for what in the problem points to it, then solve it with that method. Since the method has now been named, this answer counts as helped.\n\n${pending.question}`;
+    }
+    chat.messages.push({ role: "tutor", text: reply });
+    await eng.store.saveChat(chatPath, chat);
+    return { reply, changes: [], state, usage: zeroUsage(), local: true, tools: [] };
+  }
   let usage = zeroUsage();
   let verdict = "";
   let attempt: Attempt | null = null;
@@ -600,8 +623,12 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
       // Once a part's solution has been shown (a wrong or skipped answer), the later parts of the task
       // are answered with it in view, so they count as helped.
       const shownBefore = !!pending.part && pending.part.n > 1 && fmStr(chat.fm, "part_shown") === pending.part.task;
-      const help = taskHelp(task) || (shownBefore ? "the solution to an earlier part of this task was shown before this part was answered" : undefined);
-      attempt = eng.bankAttempt({ id, chat, state, q: pending, answer, result, activity: opts.adaptive ? (help && task && (task.kind === "fade" || task.kind === "pair") ? "guided-practice" : sessionFor(chat, state, mode).action === "retrieval" ? "retrieval" : "independent-practice") : "quiz", mode, grading, assumptions, note: result === "correct" ? "" : note, now, errorType: result === "correct" ? "" : mistake, help });
+      const help = taskHelp(task) || (shownBefore ? "the solution to an earlier part of this task was shown before this part was answered" : undefined) || (mixed && fmStr(chat.fm, "mixed_right") === "no" ? "mixed practice: the method was named after a wrong choice" : undefined);
+      const mixedNote = mixed ? `Mixed with ${state.names[mixed[1]] ?? "a related subskill"}: the method was chosen ${fmStr(chat.fm, "mixed_right") === "yes" ? "rightly" : "wrongly"}.` : "";
+      attempt = eng.bankAttempt({ id, chat, state, q: pending, answer, result, activity: opts.adaptive ? (mixed ? "interleaved" : help && task && (task.kind === "fade" || task.kind === "pair") ? "guided-practice" : sessionFor(chat, state, mode).action === "retrieval" ? "retrieval" : "independent-practice") : "quiz", mode, grading, assumptions, note: [mixedNote, result === "correct" ? "" : note].filter(Boolean).join(" "), now, errorType: result === "correct" ? "" : mistake, help });
+      chat.fm.mixed = "";
+      chat.fm.mixed_step = "";
+      chat.fm.mixed_right = "";
       if (pending.part) chat.fm.part_shown = shownBefore || result !== "correct" ? pending.part.task : "";
       if (reasoning) {
         // A run's breakdown is its result alone, and reasoning.ts has no way to say a run decided
@@ -688,6 +715,13 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
         }
         if (next) break;
       }
+    } else if (decision.action === "interleave" && decision.pair && focus !== null) {
+      // Mixed practice: a typed-answer question on the focus, asked with a choice between the two methods first.
+      next = pick("practice", (q) => q.subskill === focus && q.type === "short" && !q.part && !q.code);
+      if (next) {
+        chat.fm.mixed = decision.pair.join(",");
+        chat.fm.mixed_step = "choose";
+      }
     } else if (decision.local === "bank" && focus !== null) next = pick(purpose, (q) => q.subskill === focus && q.type !== "open");
   } else next = pick(undefined);
   // A question met before comes back with new numbers when code can make them.
@@ -707,7 +741,9 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
     else if (move.reason) bridge = `*${move.reason}*`;
   }
   let reply: string;
-  if (next) reply = [verdict, bridge ? `${bridge}\n\n${formatQuizQuestion(next, state)}` : formatQuizQuestion(next, state)].filter(Boolean).join("\n\n---\n\n");
+  const nowMixed = next ? mixedPair(chat, state) : null;
+  const shown = (q: Question) => (nowMixed && fmStr(chat.fm, "mixed_step") === "choose" ? formatMixedQuestion(q, nowMixed, state) : formatQuizQuestion(q, state));
+  if (next) reply = [verdict, bridge ? `${bridge}\n\n${shown(next)}` : shown(next)].filter(Boolean).join("\n\n---\n\n");
   else if (opts.adaptive) reply = `${verdict}\n\n---\n\n*Next: ${decision ? decision.reason : "the guide chooses the next step."}* Press **Continue** when you are ready.`;
   else reply = `${verdict}\n\n---\n\nThat was the last question in the bank (${fmNum(chat.fm, "right", 0)}/${fmNum(chat.fm, "total", 0)}). Send any message and the quizzer will write fresh questions with the model.`;
   if (next) {
@@ -746,4 +782,23 @@ export async function quizTurn(eng: Engine, dir: string, chatPath: string, messa
     out.rotatedTo = await eng.store.rotateChat(chatPath, chat, summary);
   }
   return out;
+}
+
+// ---------- mixed practice ----------
+
+/** The open mixed question's subskills, the one it is on first, or null when none is open. */
+function mixedPair(chat: Chat, state: LearnerState): [number, number] | null {
+  const [a, b] = fmStr(chat.fm, "mixed").split(",").map(Number);
+  return Number.isInteger(a) && Number.isInteger(b) && a in state.names && b in state.names ? [a, b] : null;
+}
+
+/** The two methods as options, in a fixed order by name, so the position never gives the answer away. */
+function mixedOptions(pair: [number, number], state: LearnerState): number[] {
+  return [...pair].sort((x, y) => state.names[x].localeCompare(state.names[y]) || x - y);
+}
+
+/** A mixed question: the problem without its subskill's name, and a choice of method to make first. */
+export function formatMixedQuestion(q: Question, pair: [number, number], state: LearnerState): string {
+  const [a, b] = mixedOptions(pair, state);
+  return `**Mixed practice**\n\n${q.question}\n\nWhich method does this need?\n\n- A. ${state.names[a]}\n- B. ${state.names[b]}\n\n*Reply with a letter, and why if you like. Then you solve it.*`;
 }
