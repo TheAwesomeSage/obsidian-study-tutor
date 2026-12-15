@@ -4,6 +4,7 @@
  * involved: the files are assembled here from the lesson's settings.
  */
 import codePy from "./python/code.py";
+import genericPy from "./python/generic.py";
 import kitPy from "./python/kit.py";
 import mathsPy from "./python/maths.py";
 import physicsPy from "./python/physics.py";
@@ -12,18 +13,19 @@ import type { VisualLesson } from "../visuals/contracts";
 import { contentHash } from "../formats";
 import { defaultSettings, simTemplate, type SimTemplate } from "./template";
 import { physicsScene, simAnswer, simQuestion } from "./spec";
+import { GENERIC_ID } from "./generic";
 
 export interface ExportFile { name: string; text: string }
 
 /** A folder-safe name for a lesson's export: the template title, lower case, hyphenated. */
 export function exportFolderName(lesson: VisualLesson): string {
-  const t = simTemplate(lesson.moduleId);
+  const t = simTemplate(lesson.moduleId, lesson.settings);
   const base = (t?.title ?? lesson.moduleId).toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
   return base || "simulation";
 }
 
 export function pythonExport(lesson: VisualLesson): ExportFile[] {
-  const t = simTemplate(lesson.moduleId);
+  const t = simTemplate(lesson.moduleId, lesson.settings);
   if (!t) throw new Error(`${lesson.moduleId} is not a simulation`);
   const question = simQuestion(lesson) ?? "";
   let xLabel = "time (s)";
@@ -52,7 +54,7 @@ export function pythonExport(lesson: VisualLesson): ExportFile[] {
     "```",
     "",
     "Change the values in settings.json and run it again. The model itself is in",
-    `${t.kit === "code" ? "code.py" : t.kit + ".py"}, with shared numerics (RK4) in kit.py.`,
+    `${t.id === GENERIC_ID ? "settings.json (the blueprint) and generic.py" : t.kit === "code" ? "code.py" : t.kit + ".py"}, with shared numerics (RK4) in kit.py.`,
     "",
     expected ? `The plugin's answer for these settings: ${expected}${t.assessments[lesson.assessmentId]?.unit ? " " + t.assessments[lesson.assessmentId].unit : ""}.` : "",
     "",
@@ -63,6 +65,7 @@ export function pythonExport(lesson: VisualLesson): ExportFile[] {
     { name: "physics.py", text: physicsPy },
     { name: "maths.py", text: mathsPy },
     { name: "code.py", text: codePy },
+    { name: "generic.py", text: genericPy },
     { name: "settings.json", text: JSON.stringify(spec, null, 2) + "\n" },
     { name: "requirements.txt", text: "matplotlib>=3.5\n" },
     { name: "README.md", text: readme },

@@ -8,6 +8,7 @@ import { settingsSchema, simTemplate, type Edge, type SimTemplate } from "./temp
 import { chargeScene, fieldAt, forceBetween, inclineAcceleration, inclineScene, rcScene, rcTau, rcVoltage, waveScene, waveSpeed, type ChargeSettings, type InclineSettings, type RcSettings, type WaveSettings } from "./physics";
 import { determinant, diceProbability, diceScene, exactIntegral, matrixScene, newtonIterates, newtonRoot, newtonScene, riemannScene, riemannSum, taylorScene, taylorValue, type DiceSettings, type MatrixSettings, type NewtonSettings, type RiemannSettings, type TaylorSettings } from "./maths";
 import { collisionResult, collisionScene, dragScene, escapeSpeed, oscillatorPeriod, oscillatorScene, orbitPeriod, orbitScene, pendulumPeriod, pendulumScene, rangeNoDrag, terminalSpeed, type CollisionSettings, type DragSettings, type OrbitSettings, type OscillatorSettings, type PendulumSettings, type Scene } from "./physics";
+import { EXPLORE, GENERIC_ID, genericAnswer, genericScene, readGeneric, validateGeneric } from "./generic";
 import { graphNodes, traceBst, traceDp, traceGraph, traceHash, traceList, traceRecursion, traceSort, type BstSettings, type DpSettings, type GraphSettings, type HashSettings, type ListSettings, type RecursionSettings, type SortSettings } from "./code";
 
 type Lesson = Pick<VisualLesson, "moduleId" | "assessmentId" | "settings">;
@@ -15,6 +16,11 @@ type Lesson = Pick<VisualLesson, "moduleId" | "assessmentId" | "settings">;
 /** The scene for valid physics or maths settings. */
 export function physicsScene(moduleId: string, settings: JsonObject): Scene {
   const s = settings as unknown;
+  if (moduleId === GENERIC_ID) {
+    const g = readGeneric(settings);
+    if (!g) throw new Error("A generated simulation needs its blueprint");
+    return genericScene(g.bp, g.values, g.show);
+  }
   switch (moduleId) {
     case "sim-oscillator": return oscillatorScene(s as OscillatorSettings);
     case "sim-pendulum": return pendulumScene(s as PendulumSettings);
@@ -164,6 +170,8 @@ function senseChecks(t: SimTemplate, assessmentId: string, settings: JsonObject)
 
 /** Every problem with a lesson's settings, as validation errors under "settings". */
 export function validateSimSettings(moduleId: string, assessmentId: string, settings: unknown): ValidationError[] {
+  // A generated simulation: its blueprint, its values, a dry run, and a marked question's closed form.
+  if (moduleId === GENERIC_ID) return validateGeneric(assessmentId, settings).map((message) => ({ path: "settings", message }));
   const t = simTemplate(moduleId);
   if (!t) return [{ path: "moduleId", message: "Unknown simulation template" }];
   const schemaErrors = validateJson(settings, settingsSchema(t), "settings");
@@ -175,6 +183,7 @@ export function validateSimSettings(moduleId: string, assessmentId: string, sett
 /** The answer to a valid lesson's assessment, computed by the kit. */
 export function simAnswer(lesson: Lesson): Json {
   const s = lesson.settings as unknown;
+  if (lesson.moduleId === GENERIC_ID) return genericAnswer(lesson.assessmentId, lesson.settings);
   switch (`${lesson.moduleId}/${lesson.assessmentId}`) {
     case "sim-oscillator/period": return oscillatorPeriod(s as OscillatorSettings);
     case "sim-oscillator/natural-frequency": { const o = s as OscillatorSettings; return Math.sqrt(o.k / o.mass); }
@@ -219,8 +228,9 @@ export function simAnswer(lesson: Lesson): Json {
 
 /** Whether a learner's answer matches: numbers within the assessment's relative tolerance, lists exactly. */
 export function simMatches(lesson: Lesson, answer: Json): boolean {
+  if (lesson.moduleId === GENERIC_ID && lesson.assessmentId === EXPLORE) return false;
   const expected = simAnswer(lesson);
-  const tol = simTemplate(lesson.moduleId)?.assessments[lesson.assessmentId]?.tolerance ?? 0;
+  const tol = simTemplate(lesson.moduleId, lesson.settings)?.assessments[lesson.assessmentId]?.tolerance ?? 0;
   if (typeof expected === "number") return typeof answer === "number" && Number.isFinite(answer) && Math.abs(answer - expected) <= Math.max(tol * Math.abs(expected), 1e-9);
   const norm = (v: Json): Json => (Array.isArray(v) ? v.map((x) => (typeof x === "string" ? x.trim().toUpperCase() : x)) : v);
   return JSON.stringify(norm(expected)) === JSON.stringify(norm(answer));
@@ -228,7 +238,7 @@ export function simMatches(lesson: Lesson, answer: Json): boolean {
 
 /** The template's question for a lesson, with its settings filled in. */
 export function simQuestion(lesson: Lesson): string | null {
-  const ask = simTemplate(lesson.moduleId)?.assessments[lesson.assessmentId]?.ask;
+  const ask = simTemplate(lesson.moduleId, lesson.settings)?.assessments[lesson.assessmentId]?.ask;
   if (!ask) return null;
   const s = lesson.settings;
   return ask.replace(/\{(\w+)\}/g, (all, k: string) => (k in s ? (Array.isArray(s[k]) ? (s[k] as Json[]).join(", ") : String(s[k])) : all));

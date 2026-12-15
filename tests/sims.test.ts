@@ -44,7 +44,7 @@ test("simulation descriptors join the catalogue with schemas the local model can
 
 test("all simulation fixtures validate and ask the template's own question", () => {
   const sims = Object.values(FIXTURES).filter((l) => l.moduleId.startsWith("sim-"));
-  assert.equal(sims.length, 21);
+  assert.equal(sims.length, 22, "21 templates and one generated simulation");
   for (const l of sims) {
     assert.deepEqual(validateLesson(l), { valid: true, lesson: l });
     assert.equal(questionFor(l), simQuestion(l));
@@ -333,7 +333,7 @@ test("the library opens every simulation from built-in settings, with no model",
     assert.ok(check.valid, `${t.id}/${a}: ${check.valid ? "" : JSON.stringify(check.errors)}`);
     assert.doesNotMatch(lesson.predictionQuestion, /\{\w+\}/, `${t.id}/${a}`);
     const files = pythonExport(lesson).map((f) => f.name);
-    assert.deepEqual(files.sort(), ["README.md", "code.py", "kit.py", "maths.py", "physics.py", "requirements.txt", "settings.json", "sim.py"]);
+    assert.deepEqual(files.sort(), ["README.md", "code.py", "generic.py", "kit.py", "maths.py", "physics.py", "requirements.txt", "settings.json", "sim.py"]);
     names.add(exportFolderName(lesson));
   }
   assert.equal(names.size, SIM_TEMPLATES.length, "each simulation exports to its own folder name");

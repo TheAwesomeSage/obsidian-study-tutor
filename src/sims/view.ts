@@ -36,7 +36,7 @@ const numbers: AnswerSpec["parse"] = (raw) => { const t = raw.trim().replace(/^\
 const letters: AnswerSpec["parse"] = (raw) => { const p = raw.toUpperCase().replace(/[^A-H]+/g, " ").trim().split(" ").filter(Boolean); return p.length ? p : undefined; };
 
 function answerSpec(lesson: VisualLesson): AnswerSpec {
-  const a = simTemplate(lesson.moduleId)!.assessments[lesson.assessmentId];
+  const a = simTemplate(lesson.moduleId, lesson.settings)!.assessments[lesson.assessmentId];
   if (lesson.assessmentId === "final-list") return { label: "The list from head to tail", help: "Write the values in order, such as 3, 7, 1.", parse: numbers };
   if (lesson.assessmentId === "traversal") return { label: "Keys in the order visited", help: "Write the keys in order, such as 50, 30, 20.", parse: numbers };
   if (lesson.assessmentId === "visit-order") return { label: "Nodes in the order visited", help: "Write node names in order, such as A, C, B.", parse: letters };
@@ -45,7 +45,7 @@ function answerSpec(lesson: VisualLesson): AnswerSpec {
 
 /** Builds the stage for a valid simulation lesson. */
 export function mountSim(stage: HTMLElement, controls: HTMLElement, lesson: VisualLesson, hooks: SimHooks): SimView {
-  const t = simTemplate(lesson.moduleId)!;
+  const t = simTemplate(lesson.moduleId, lesson.settings)!;
   el(stage, "p", t.title, "stv-equation");
   return t.kit === "code" ? mountCode(stage, lesson) : mountScene(stage, controls, lesson, hooks);
 }
@@ -53,7 +53,7 @@ export function mountSim(stage: HTMLElement, controls: HTMLElement, lesson: Visu
 // ----- Physics and maths scenes -----
 
 function mountScene(stage: HTMLElement, controls: HTMLElement, lesson: VisualLesson, hooks: SimHooks): SimView {
-  const t = simTemplate(lesson.moduleId)!;
+  const t = simTemplate(lesson.moduleId, lesson.settings)!;
   const s = lesson.settings, initial = structuredClone(s);
   const box = el(stage, "div", "", "stv-scene"); box.tabIndex = 0;
   const svg = svgRoot(box, 800, 420, `${t.title} animation`);

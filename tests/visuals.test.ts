@@ -384,7 +384,7 @@ const processReply = (over: Record<string, unknown> = {}) => JSON.stringify({ fi
 test("in the engine: a saved blueprint is reused with no model call, and a failed one falls back to the worked example", async () => {
   const fs = new MemFS();
   const store = new Store(fs, "Tutor", () => "2026-11-18");
-  const settings = { claudePath: "", chatModel: "sonnet", compileModel: "sonnet", utilityModel: "haiku", effort: "low", targetLevel: 4, maxChatWords: 6000, maxTopicWords: 4000, singlePassWords: 6000, smartRouting: false, hardEffort: "high", bankQuiz: true, codePlacement: false } as unknown as ReturnType<Engine["settings"]>;
+  const settings = { claudePath: "", chatModel: "sonnet", compileModel: "sonnet", utilityModel: "haiku", effort: "low", targetLevel: 4, maxChatWords: 6000, maxTopicWords: 4000, singlePassWords: 6000, smartRouting: false, hardEffort: "high", bankQuiz: true, codePlacement: false, generateSims: false } as unknown as ReturnType<Engine["settings"]>;
   const engine = new Engine(store, () => settings, () => "2026-11-18");
   const dir = await store.saveCompiled({ title: "Systems", fm: { subject: "none" }, topicBody: F.parseCompileOutput(CARD).topicBody, questionsBody: "", target: 4 });
   const notes: Record<string, string> = {

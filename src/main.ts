@@ -55,6 +55,10 @@ export interface TutorSettings extends EngineSettings {
   minutes: number;
   /** Configure existing visual modules with a local Ollama model when no saved configuration fits. */
   localActivities: boolean;
+  /** Generate a simulation with the main model when one is asked for and no template covers it. */
+  generateSims: boolean;
+  /** New simulations generated per day at most. */
+  generatedSimsPerDay: number;
   /** Optional semantic source selection using the configured local model. */
   semanticRetrieval: boolean;
   /** Blank uses the existing local text selector; otherwise an installed embedding model. */
@@ -124,6 +128,8 @@ const DEFAULTS: TutorSettings = {
   weights: { ...DEFAULT_WEIGHTS },
   minutes: 25,
   localActivities: true,
+  generateSims: true,
+  generatedSimsPerDay: 5,
   semanticRetrieval: false,
   semanticEmbeddingModel: "",
   compileStrategy: "hybrid",
@@ -984,6 +990,27 @@ class TutorSettingTab extends PluginSettingTab {
           s.localActivities = v;
           await this.plugin.save();
           this.plugin.buildLocal();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("Make missing simulations with the main model")
+      .setDesc("When you ask for a simulation that none of the built-in ones can show, the chat model is asked once for a blueprint: settings with limits, formulas in a small arithmetic language and what to draw, never code. The plugin checks it (every formula, a run at many settings, and each question against an independent formula) before showing it, and saves it under Simulations/_generated so a similar request later costs nothing. Its questions are marked only where the check agreed. Off: the request is only noted, as before.")
+      .addToggle((t) =>
+        t.setValue(s.generateSims !== false).onChange(async (v) => {
+          s.generateSims = v;
+          await this.plugin.save();
+        }),
+      );
+    new Setting(containerEl)
+      .setName("New simulations per day")
+      .setDesc("At most this many are made in a day. Reusing a saved one never counts.")
+      .addText((t) =>
+        t.setValue(String(s.generatedSimsPerDay ?? 5)).onChange(async (v) => {
+          const n = Math.floor(Number(v));
+          if (Number.isFinite(n) && n >= 0 && n <= 50) {
+            s.generatedSimsPerDay = n;
+            await this.plugin.save();
+          }
         }),
       );
     new Setting(containerEl)

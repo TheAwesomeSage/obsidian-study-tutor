@@ -11,6 +11,7 @@ import type { PolicyCase } from "./policy";
 import { SEAL_SIMILARITY, splitSealed, type SealedSection } from "./sealed";
 import { SessionRecord, sessionMarkdown } from "./session";
 import type { ActivityRecord } from "./configure";
+import type { GeneratedSim, GenerationFailure } from "./sims/generate";
 import { structureOf, type StructureTwin } from "./structures";
 import type { CoursePackage } from "./coursepkg";
 import type { Assessment } from "./engine-assess";
@@ -989,6 +990,51 @@ export class Store {
 
   activitiesPath(dir: string): string {
     return `${dir}/activities.md`;
+  }
+
+  // ----- generated simulations: checked blueprints saved as reusable bases -----
+
+  generatedSimsDir(): string {
+    return `${this.root}/Simulations/_generated`;
+  }
+
+  /** Every saved base, one JSON file each. A file that cannot be read is left out. */
+  async listGeneratedSims(): Promise<GeneratedSim[]> {
+    const dir = this.generatedSimsDir();
+    if (!(await this.fs.exists(dir))) return [];
+    const out: GeneratedSim[] = [];
+    for (const f of (await this.fs.list(dir)).files) {
+      if (!f.endsWith(".json") || f.endsWith("/failures.json")) continue;
+      try {
+        const r = JSON.parse(await this.fs.read(f));
+        if (r && r.v === 1 && typeof r.id === "string" && r.blueprint) out.push(r as GeneratedSim);
+      } catch {
+        /* a damaged or hand-edited file is skipped, not fatal */
+      }
+    }
+    return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  }
+
+  async saveGeneratedSim(rec: GeneratedSim): Promise<void> {
+    await this.writeFile(`${this.generatedSimsDir()}/${rec.id}.json`, JSON.stringify(rec, null, 2) + "\n");
+  }
+
+  /** Requests that could not be met, so the same one is not paid for twice. */
+  async loadGenerationFailures(): Promise<GenerationFailure[]> {
+    const p = `${this.generatedSimsDir()}/failures.json`;
+    if (!(await this.fs.exists(p))) return [];
+    try {
+      const all = JSON.parse(await this.fs.read(p));
+      return Array.isArray(all) ? all.filter((r) => r && r.v === 1 && typeof r.key === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  async saveGenerationFailure(f: GenerationFailure): Promise<void> {
+    const all = (await this.loadGenerationFailures()).filter((r) => r.key !== f.key);
+    all.push(f);
+    await this.writeFile(`${this.generatedSimsDir()}/failures.json`, JSON.stringify(all.slice(-200), null, 2) + "\n");
   }
 
   /** Saved activity configurations and failures for a topic. Learner work is not in here. */

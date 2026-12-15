@@ -4,6 +4,7 @@
 // the kits' own code (src/sims/spec.ts). Pure, no DOM.
 
 import type { JsonObject, ModuleDescriptor } from "../visuals/contracts";
+import { EXPLORE, GENERIC_ID, GENERIC_VERSION, readGeneric } from "./generic";
 import bstTemplate from "./templates/bst.json";
 import chargesTemplate from "./templates/charges.json";
 import collisionsTemplate from "./templates/collisions.json";
@@ -45,8 +46,26 @@ export const NODE_IDS = ["A", "B", "C", "D", "E", "F", "G", "H"];
 
 export const SIM_TEMPLATES: SimTemplate[] = [oscillatorTemplate, pendulumTemplate, collisionsTemplate, orbitTemplate, projectileDragTemplate, inclineTemplate, rcCircuitTemplate, wavesTemplate, chargesTemplate, riemannTemplate, newtonTemplate, taylorTemplate, matrixTemplate, diceTemplate, recursionTemplate, linkedListTemplate, graphSearchTemplate, sortingTemplate, bstTemplate, hashTableTemplate, dpTemplate] as SimTemplate[];
 const byId = new Map(SIM_TEMPLATES.map((t) => [t.id, t]));
-export const simTemplate = (id: string): SimTemplate | undefined => byId.get(id);
-export const isSimModule = (id: string): boolean => byId.has(id);
+/**
+ * A simulation's template. A generated simulation (generic.ts) carries its blueprint in its
+ * settings, so its template is read from them; built-in ones are looked up by id.
+ */
+export const simTemplate = (id: string, settings?: unknown): SimTemplate | undefined => (id === GENERIC_ID ? genericTemplate(settings) : byId.get(id));
+export const isSimModule = (id: string): boolean => id === GENERIC_ID || byId.has(id);
+
+/** The template view of a generated blueprint: its settings as sliders, its observables, and the questions that may be marked. */
+function genericTemplate(settings: unknown): SimTemplate | undefined {
+  const g = readGeneric(settings);
+  if (!g || typeof g.bp.params !== "object" || !g.bp.params) return undefined;
+  const params: Record<string, ParamDef> = {};
+  for (const [k, p] of Object.entries(g.bp.params)) params[k] = { type: "number", unit: p.unit, min: p.min, max: p.max, default: p.default, label: p.label, control: p.control !== false };
+  const assessments: Record<string, AssessmentDef> = { [EXPLORE]: { ask: "Explore: change one setting at a time and say what changes and why.", unit: "", tolerance: 0 } };
+  for (const [k, a] of Object.entries(g.bp.assessments ?? {})) if (a?.closedForm) assessments[k] = { ask: a.ask, unit: a.unit, tolerance: a.tolerance };
+  return {
+    id: GENERIC_ID, version: GENERIC_VERSION, kit: g.bp.section === "maths" ? "maths" : "physics", section: g.bp.section === "maths" ? "maths" : "physics",
+    title: g.bp.title, teaches: g.bp.teaches ?? [], summary: g.bp.summary, params, observables: Object.keys(g.bp.observables ?? {}), assessments, export: ["python"],
+  };
+}
 
 /** The JSON Schema for one parameter: the limits a model is held to while it writes and when it is checked. */
 function paramSchema(p: ParamDef): JsonObject {

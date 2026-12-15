@@ -87,6 +87,10 @@ export interface EngineSettings extends ModelProviderSettings {
   adaptivePlacement?: boolean;
   /** Mix two related methods once each has been done unaided (policy.ts "interleave"). Unset means on. */
   interleave?: boolean;
+  /** Ask the main model for a simulation no template covers, when the learner asks for one (sims/generate.ts). Unset means on. */
+  generateSims?: boolean;
+  /** New simulations generated per day at most. */
+  generatedSimsPerDay?: number;
   /** Open a lesson on a new subskill with one unmarked guess (policy.ts "pretest"). Unset means on. */
   pretestGuess?: boolean;
   /** Save one line per study turn to _logs/usage, for fitting the learner model (usage-log.ts). Default on. */
@@ -116,8 +120,10 @@ export interface PresentationOutcome {
   /** A simpler supported explanation shown when the interactive is unavailable: the compiled worked lesson. */
   fallback: string;
   cacheHit: boolean;
-  /** Model calls spent on presentation: local model calls, and Claude calls (always 0). */
-  calls: { local: number; claude: 0 };
+  /** Model calls spent on presentation: local model calls, and main-model calls (only to generate a simulation no template covers). */
+  calls: { local: number; claude: number };
+  /** A simulation generated (or a saved base reused) for this request, or why none could be made. */
+  generated?: { id: string; reused: boolean; checked: boolean; failed?: string; usage: Usage };
   /** The subskill the activity is about, so an offer is opened for that concept. Null when unknown. */
   concept: number | null;
 }

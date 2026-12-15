@@ -16,6 +16,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 import code as code_kit  # noqa: E402  (this folder's code.py, not the standard library module)
+import generic  # noqa: E402
 import maths  # noqa: E402
 import physics  # noqa: E402
 
@@ -37,7 +38,7 @@ def clean(v):
 def main():
     spec = load()
     template, settings = spec["template"], spec["settings"]
-    runner = {**physics.RUNNERS, **maths.RUNNERS, **code_kit.RUNNERS}[template]
+    runner = {**physics.RUNNERS, **maths.RUNNERS, **code_kit.RUNNERS, **generic.RUNNERS}[template]
     result = runner(settings)
     answers = {k: clean(v) for k, v in result["answers"].items()}
     if "--answers" in sys.argv:

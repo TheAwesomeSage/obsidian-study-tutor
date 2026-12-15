@@ -1,6 +1,6 @@
 # Simulations
 
-Study Tutor's simulations are built from three kits and a set of templates. A model never writes a simulation: it fills in a template's settings, inside the template's limits, and the kits do the maths, the drawing and the marking.
+Study Tutor's simulations are built from three kits and a set of templates. A model never writes code for a simulation: it fills in a template's settings, inside the template's limits, and the kits do the maths, the drawing and the marking. When no template fits, the main model can write a blueprint for the generic scene (see *Generated simulations*): data and formulas in a small arithmetic language, checked by code before it is shown.
 
 ## Parts
 
@@ -20,7 +20,29 @@ Each template has a `section` (`physics`, `maths` or `code`) that the library gr
 
 ## When AI is used
 
-Never while a simulation runs. Playing, stepping, sliders, marking, the library and the Python export are all local code. A model is involved only when a learner explicitly asks for a visual, or opens one the tutor offered, and no saved lesson fits: then the local Ollama model chooses the settings, inside the template's limits. Claude is not called for this.
+Never while a simulation runs. Playing, stepping, sliders, marking, the library and the Python export are all local code. A model is involved only when a learner explicitly asks for a visual, or opens one the tutor offered, and no saved lesson fits: then the local Ollama model chooses the settings, inside a template's limits. Only when the learner asked for a simulation and no template can show it is the main model (Claude or Codex) called, once, to write a blueprint; a saved blueprint that fits is reused first. Settings → *Make missing simulations with the main model* switches that off.
+
+## Generated simulations
+
+| Part | File | What it holds |
+| --- | --- | --- |
+| Arithmetic language | `src/sims/expr.ts` | A parser and evaluator for formulas: numbers, the blueprint's own names, `+ - * / ^`, `pi`, `e` and a fixed list of maths functions. Nothing reaches `eval`, `Function` or any code runner, and a name such as `constructor` never reaches an object's prototype. |
+| Generic scene | `src/sims/generic.ts` | The blueprint format, the scene it draws (RK4 over the state, or a sweep over t), measured answers and every check |
+| Generation | `src/sims/generate.ts` | The prompt, the worked example blueprint, reading a reply, reuse by wording, the failure cache |
+| Engine | `src/engine-activities.ts` (`generateSimulation`) | Reuse, the daily limit, one call and at most one repair, saving, building the lesson |
+| Python | `src/sims/python/generic.py` | The same language and scene in Python, for the export |
+
+A blueprint has settings with limits, state variables with their starting values and rates of change (or none, for a sweep over t), a duration, observables to graph, shapes to draw (balls, boxes, rods, springs, walls, arrows, anchors, traces, fixed curves, axes), an optional conserved quantity and up to three questions. Each question says how its answer is read from the run (final value, maximum, minimum, value at a time, period, first zero crossing) and gives a closed form: the same quantity as a formula in the settings, worked out independently.
+
+Before a blueprint is saved or shown, code checks:
+
+1. Structure and every formula: each name it uses is defined, and only allowed functions appear.
+2. A dry run at the defaults and at four seeded settings across the middle of each range: every graphed number finite, and the conserved quantity, if given, held to 1%.
+3. Each question's closed form against the run at the defaults and those four settings, within the question's tolerance (at least 1%). A question that agrees is *checked*; any other is never marked.
+
+A lesson on a blueprint carries the blueprint in its settings, so the player re-checks it on every load and slider move, and a marked question is re-checked against its closed form at the current settings. Its answer is always measured from the run, never taken from the model's formula. With no checked question the lesson's question is `explore`, which is never marked. As with every simulation, an answer in it counts as helped practice.
+
+Bases are saved to `<root>/Simulations/_generated/<id>.json` with the request, the model, the prompt version, which questions were checked and why others were not, and `status: "draft"`. A later request on the same concept, or whose wording overlaps a base's objective, title or what it teaches by half or more, reuses it with no call. A request whose blueprint failed its checks after one repair, or that the model said cannot be shown this way, is kept in `failures.json` and not tried again. New bases stop at a daily limit (5 by default). The Python export works for generated simulations too, and the tests check its answers against the plugin's.
 
 ## Python export
 
@@ -68,4 +90,4 @@ A scene that fails is saved as a failure, as every activity configuration is, so
 
 ## Not yet built
 
-A generic scene template for combining kit parts freely, and a small custom-code slot run in the bundled Pyodide are planned next. Rust export comes after Python. The four operating-system simulations still use their own code in `src/visuals/systems*.ts`.
+A small custom-code slot run in the bundled Pyodide, for models the arithmetic language cannot express, is planned next. Rust export comes after Python. The four operating-system simulations still use their own code in `src/visuals/systems*.ts`.

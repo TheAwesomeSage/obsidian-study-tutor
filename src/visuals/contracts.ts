@@ -1,4 +1,9 @@
-/** v1 is data only. No expressions, scripts, remote assets or model-defined answer checkers. */
+/**
+ * v1 is data only: no scripts, remote assets or model-defined answer checkers. The one exception to
+ * "no expressions" is a generated simulation's blueprint (sims/generic.ts), whose formulas are read
+ * by the kit's own arithmetic parser (sims/expr.ts) and never run as code; its answers are always
+ * measured by the kit.
+ */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 export interface SourceRef { path: string; contentHash: string; excerpt: string }

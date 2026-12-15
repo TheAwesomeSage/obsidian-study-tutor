@@ -473,7 +473,7 @@ test("saved activities are reused with no model at all; a changed source note or
 
 test("an unsupported request falls back to the compiled worked lesson with no Claude call, and the gap is recorded once", async () => {
   const notFit = JSON.stringify({ fits: false, objective: "how a pipe's circular buffer wraps", settings: { algorithm: "linear-search", values: [1, 2, 3], target: 1 }, assetIds: [], assessmentId: "predict-comparisons", predictionQuestion: "What happens next?", hint: "Look at the end.", missingOperation: "circular buffer with wrapping read and write indices" });
-  const t = await setup({ local: [notFit] });
+  const t = await setup({ local: [notFit], settings: { generateSims: false } });
   await t.focus(3, { 1: 3, 3: 1 });
   const chat = await t.chatIn("tutor");
   const r = await t.engine.study(t.dir, chat, "show me a simulation of the pipe buffer");
@@ -493,7 +493,7 @@ test("an unsupported request falls back to the compiled worked lesson with no Cl
 });
 
 test("repeated configuration failure is cached and never retried silently, by either model", async () => {
-  const t = await setup({ local: ["{broken", "{still broken"] });
+  const t = await setup({ local: ["{broken", "{still broken"], settings: { generateSims: false } });
   await t.focus(2, { 1: 3, 2: 2 });
   const chat = await t.chatIn("quiz");
   const r = await t.engine.study(t.dir, chat, "show me a simulation");

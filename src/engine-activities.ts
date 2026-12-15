@@ -15,6 +15,9 @@ import { AssessmentResult, ModuleDescriptor, PresentationKind, PresentationReque
 import { SessionRecord, sessionFor } from "./session";
 import { NO_MODULES, PresentationOutcome, TurnResult, applyAttempt, bestExcerpts } from "./engine-common";
 import type { Engine } from "./engine";
+import { GENERATE_PROMPT_VERSION, GENERATION_SCHEMA, baseId, findReusable, generationInput, generationSystemPrompt, readGeneration, repairInput, requestKey, type GeneratedSim } from "./sims/generate";
+import { EXPLORE, GENERIC_ID, GENERIC_VERSION, genericDefaults } from "./sims/generic";
+import { simQuestion } from "./sims/spec";
 
 /** Short exact passages from the concept's source notes, with provenance; the card section when there are none. */
 export async function sourceRefsFor(eng: Engine, dir: string, topic: Topic, n: number, query: string): Promise<SourceRef[]> {
@@ -154,6 +157,20 @@ export async function presentationFor(eng: Engine, p: { dir: string; topic: Topi
 
 /** An interactive that cannot be given: the gap is recorded, and the compiled worked lesson is offered instead. */
 export async function declined(eng: Engine, dir: string, topic: Topic, n: number, outcome: PresentationOutcome, rec: ActivityRecord | null, conceptId: string, known: boolean, log: (event: string, a: ActivityRecord | null) => Promise<void>): Promise<PresentationOutcome> {
+  // A simulation the learner asked for that no template can show: a saved base, or a new one from the model.
+  // Only where no module can show it: a module the local model failed to configure is not replaced.
+  if (outcome.request && outcome.decision.kind === "simulation" && outcome.decision.trigger === "explicit" && (!rec || rec.status === "unsupported") && eng.visuals && eng.settings().generateSims !== false) {
+    const made = await generateSimulation(eng, { topic: topic.title, conceptId, request: outcome.request });
+    if (made.lesson) {
+      outcome.lesson = made.lesson;
+      outcome.result = { status: "ready", lesson: made.lesson };
+      outcome.calls.claude += made.calls;
+      outcome.generated = { id: made.base!.id, reused: made.calls === 0, checked: made.base!.checked.length > 0, usage: made.usage };
+      await log(made.calls ? "generated" : "reused", null);
+      return outcome;
+    }
+    outcome.generated = { id: "", reused: false, checked: false, failed: made.reason, usage: made.usage };
+  }
   outcome.activity = rec;
   outcome.result = rec ? toResult(rec) : { status: "invalid", reason: "No visual modules are installed.", validationErrors: [{ path: "$", message: "no module registry" }] };
   outcome.fallback = await eng.workedLesson(dir, topic, n);
@@ -179,11 +196,13 @@ export async function presentLocally(eng: Engine, p: { chatPath: string; chat: C
   const kind = outcome.decision.kind;
   const label = kind === "game" ? "Challenge" : kind === "external" ? "External activity" : kind.charAt(0).toUpperCase() + kind.slice(1);
   let reply: string;
+  const gen = outcome.generated;
   if (outcome.lesson) {
-    reply = `**${label}** · ${outcome.decision.reason}\n\n${outcome.lesson.predictionQuestion}\n\n*Make your prediction in the activity before you run it. Moving its controls, playing and resetting use no tokens.*`;
+    const made = gen && !gen.failed ? `\n\n*${gen.reused ? "A simulation made earlier for a similar request, reused at no cost." : "No built-in simulation covers this, so one was made for it by the AI model and checked by the plugin's own code before it was shown. It is saved, so a similar request later reuses it."} ${gen.checked ? "Its answer is computed by the simulation itself and was checked against an independent formula." : "Nothing in it is marked: it is for exploring and explaining what you see."}*` : "";
+    reply = `**${label}** · ${outcome.decision.reason}\n\n${outcome.lesson.predictionQuestion}\n\n*Make your prediction in the activity before you run it. Moving its controls, playing and resetting use no tokens.*${made}`;
     session.nextAction = session.pendingQuestion ? "Answer the open question." : "Make a prediction in the activity.";
   } else {
-    const why = outcome.activity?.reason || outcome.decision.reason;
+    const why = gen?.failed ? `${outcome.activity?.reason || outcome.decision.reason} ${gen.failed}` : outcome.activity?.reason || outcome.decision.reason;
     reply = `**No ${kind} for this yet** · ${why}${outcome.fallback ? `\n\nHere is the worked example from your course instead:\n\n${outcome.fallback}` : ""}\n\n*Ask for an explanation in words or a diagram if you want one.*`;
   }
   p.chat.messages.push({ role: "tutor", text: reply });
@@ -193,7 +212,7 @@ export async function presentLocally(eng: Engine, p: { chatPath: string; chat: C
   p.chat.fm.pending_confidence = "";
   p.chat.fm.answered_at = "";
   await eng.store.saveChat(p.chatPath, p.chat);
-  const out: TurnResult = { reply, changes: [], state: p.state, usage: zeroUsage(), local: true, presentation: outcome };
+  const out: TurnResult = { reply, changes: [], state: p.state, usage: gen?.usage ?? zeroUsage(), local: !gen?.usage?.calls, presentation: outcome };
   if (p.decision) out.decision = p.decision;
   return out;
 }
@@ -470,3 +489,81 @@ export async function activityReport(eng: Engine, dir: string): Promise<{ offere
   }
   return { offered: offeredIds.length, unopened: offeredIds.filter((e) => !opened.has(e.conceptId)).length, generated: count("generated"), reused: count("reused") + count("opened"), failed: count("failed"), unsupported: count("unsupported"), assessed: count("assessed"), resolved, unresolved, pending, localCalls: records.reduce((a, r) => a + r.localCalls, 0), claudeCalls: records.reduce((a, r) => a + r.claudeCalls, 0) };
 }
+
+// ---------- simulations generated on request ----------
+
+/** At most this many new simulations are generated a day unless settings say otherwise. */
+export const DEFAULT_GENERATED_PER_DAY = 5;
+
+/**
+ * A simulation for a request no template covers: a saved base when one fits, otherwise one model
+ * call for a blueprint (and one repair at most), checked by code and saved as a base before it is
+ * shown. A request that failed before is not tried again, and new ones stop at a daily limit.
+ */
+export async function generateSimulation(eng: Engine, p: { topic: string; conceptId: string; request: PresentationRequest }): Promise<{ lesson: VisualLesson | null; base: GeneratedSim | null; calls: number; reason: string; usage: Usage }> {
+  let usage = zeroUsage();
+  const none = (reason: string, calls = 0) => ({ lesson: null, base: null, calls, reason, usage });
+  const bases = await eng.store.listGeneratedSims();
+  const reuse = findReusable(p.request.objective, bases);
+  if (reuse) {
+    const lesson = genericLesson(eng, reuse, p.request);
+    return lesson ? { lesson, base: reuse, calls: 0, reason: "", usage } : none("The saved simulation for this no longer passes its checks.");
+  }
+  const key = requestKey(p.request.objective);
+  const failed = (await eng.store.loadGenerationFailures()).find((f) => f.key === key && f.promptVersion === GENERATE_PROMPT_VERSION);
+  if (failed) return none(`A simulation for this could not be made before: ${failed.reason}`);
+  const s = eng.settings();
+  const today = eng.today();
+  const madeToday = bases.filter((b) => b.createdAt.slice(0, 10) === today).length;
+  if (madeToday >= (s.generatedSimsPerDay ?? DEFAULT_GENERATED_PER_DAY)) return none("Today's limit for new simulations has been reached.");
+
+  const model = modelFor(s, "chatModel");
+  const system = generationSystemPrompt();
+  const excerpts = p.request.sourceRefs.map((r) => r.excerpt);
+  let calls = 0;
+  const ask = async (input: string): Promise<unknown> => {
+    calls++;
+    const r = await eng.call({ model, system, input, jsonSchema: GENERATION_SCHEMA }, s);
+    usage = addUsage(usage, r.usage);
+    if (r.structured) return r.structured;
+    try { return JSON.parse(r.text); } catch { return null; }
+  };
+  const failure = async (reason: string) => {
+    await eng.store.saveGenerationFailure({ key, v: 1, status: "failed", createdAt: new Date().toISOString(), model, promptVersion: GENERATE_PROMPT_VERSION, objective: p.request.objective, reason });
+    return none(reason, calls);
+  };
+  let got;
+  try {
+    got = readGeneration(await ask(generationInput({ objective: p.request.objective, reason: p.request.reason, concept: p.conceptId, excerpts })));
+    if ("errors" in got) got = readGeneration(await ask(repairInput(got.blueprint, got.errors)));
+  } catch (e) {
+    // A failed call is not saved as a failure: it may work next time.
+    return none(`The model could not be reached: ${(e as Error).message}`, calls);
+  }
+  if ("unsupported" in got) return failure(got.unsupported);
+  if ("errors" in got) return failure(`the blueprint failed its checks (${got.errors.slice(0, 3).join("; ")})`);
+  const base: GeneratedSim = {
+    id: baseId(got.blueprint.title, `${p.request.objective}|${Date.now()}`), v: 1, status: "draft", createdAt: new Date().toISOString(), model, promptVersion: GENERATE_PROMPT_VERSION,
+    request: { objective: p.request.objective, reason: p.request.reason, topic: p.topic, concept: p.conceptId },
+    blueprint: got.blueprint, checked: got.report.checked, unchecked: got.report.unchecked, calls,
+  };
+  const lesson = genericLesson(eng, base, p.request);
+  if (!lesson) return failure("the lesson built from the blueprint did not validate");
+  await eng.store.saveGeneratedSim(base);
+  return { lesson, base, calls, reason: "", usage };
+}
+
+/** A lesson on a base at its default settings: its first checked question, or exploring only. */
+export function genericLesson(eng: Engine, base: GeneratedSim, request: PresentationRequest): VisualLesson | null {
+  const assessmentId = base.checked[0] ?? EXPLORE;
+  const lesson: VisualLesson = {
+    schemaVersion: 1, moduleId: GENERIC_ID, moduleVersion: GENERIC_VERSION, objective: request.objective || base.blueprint.teaches[0],
+    sourceRefs: request.sourceRefs.length ? request.sourceRefs : [{ path: `Simulations/_generated/${base.id}.json`, contentHash: contentHash(base.blueprint.summary), excerpt: base.blueprint.summary }],
+    settings: genericDefaults(base.blueprint), assetIds: [], assessmentId, predictionQuestion: "",
+    hint: "Change one setting at a time and watch the graph.",
+  };
+  lesson.predictionQuestion = assessmentId === EXPLORE ? `Before you run it: what do you expect to change when you move ${Object.values(base.blueprint.params)[0]?.label.toLowerCase() ?? "a setting"}?` : simQuestion(lesson) ?? base.blueprint.title;
+  const ok = eng.visuals?.validateLesson(lesson);
+  return ok && ok.ok ? ok.lesson : null;
+}
+

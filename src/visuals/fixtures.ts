@@ -2,6 +2,8 @@ import type { VisualLesson } from "./contracts";
 import { systemsQuestion } from "./systems-modules";
 import { defaultSettings, simTemplate } from "../sims/template";
 import { simQuestion } from "../sims/spec";
+import { GENERIC_ID, GENERIC_VERSION, genericDefaults } from "../sims/generic";
+import { EXAMPLE_BLUEPRINT } from "../sims/generate";
 /** Engineering fixtures, never presented as generated from the learner's vault. */
 const base = { schemaVersion: 1 as const, moduleVersion:"1.0.0", sourceRefs:[{path:"fixtures/engineering-example.md",contentHash:"b8f7297b274987869d9a923a1ec3f1cb10fbdfe8e67bafa3eb05c040f107c9b1",excerpt:"Synthetic engineering fixture. Not a learner note or a real-note benchmark."}], assetIds:[],hint:"Use the model's individual steps to justify the result." };
 export const FIXTURES:Record<string,VisualLesson>={
@@ -87,3 +89,9 @@ sim("simSorting", "sim-sorting", "comparisons", "Count the comparisons insertion
 sim("simBst", "sim-bst", "traversal", "Walk a binary search tree in preorder", "Preorder visits a node before its subtrees.");
 sim("simHash", "sim-hash-table", "collisions", "Resolve hash collisions with linear probing", "Two keys collide when they have the same remainder.");
 sim("simDp", "sim-dp", "answer", "Fill a longest common subsequence table", "Matching letters extend the diagonal.");
+
+// A generated simulation: the worked example blueprint, as the generation step would save it.
+{
+  const lesson: VisualLesson = { ...base, moduleId: GENERIC_ID, moduleVersion: GENERIC_VERSION, assessmentId: "a1", objective: "Relate a spring's period to its mass and stiffness (generated)", hint: "The period does not depend on how far it is pulled.", settings: genericDefaults(EXAMPLE_BLUEPRINT), predictionQuestion: "" };
+  FIXTURES.simGenerated = { ...lesson, predictionQuestion: simQuestion(lesson) ?? "" };
+}

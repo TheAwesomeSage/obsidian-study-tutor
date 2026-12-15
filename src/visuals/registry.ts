@@ -4,6 +4,7 @@ import { ASSETS } from "./assets";
 import { contentHash } from "../formats";
 import { SIM_DESCRIPTORS, controlsOf, isSimModule, simTemplate } from "../sims/template";
 import { simMatches, simQuestion, validateSimSettings } from "../sims/spec";
+import { EXPLORE, GENERIC_ASSESSMENTS, GENERIC_ID, GENERIC_VERSION } from "../sims/generic";
 import { SYSTEMS_DESCRIPTORS, SYSTEMS_EDITABLE, isSystemsModule, systemsAnswer, systemsMatches, systemsQuestion, validateSystemsSettings } from "./systems-modules";
 
 const num = (minimum: number, maximum: number) => ({ type: "number", minimum, maximum });
@@ -25,6 +26,11 @@ const descriptors: ModuleDescriptor[] = [
   ...SYSTEMS_DESCRIPTORS,
   ...SIM_DESCRIPTORS,
 ];
+/**
+ * Generated simulations (sims/generic.ts) share one module whose settings carry the blueprint. It is
+ * never offered to the configuring model: only the generation step writes these lessons.
+ */
+const GENERIC_DESCRIPTOR: ModuleDescriptor = { id: GENERIC_ID, version: GENERIC_VERSION, kinds: ["simulation"], supportedObjectives: ["Simulations generated on request from a checked blueprint"], assessmentIds: [EXPLORE, ...GENERIC_ASSESSMENTS], assetTags: [], settingsSchema: { type: "object" }, summary: "generated simulation" };
 export function listModuleDescriptors(): ModuleDescriptor[] { return JSON.parse(JSON.stringify(descriptors)); }
 export function listAssets() { return ASSETS.map(a => ({...a, tags:[...a.tags], description:a.tags.join(", ")})); }
 export function catalogVersion(): string { return "visuals-v1.2.0/kenney-2026-11-14"; }
@@ -83,7 +89,7 @@ export function validateLesson(value: unknown): LessonValidation {
     else if (typeof r.excerpt === "string" && r.contentHash.toLowerCase() !== contentHash(r.excerpt)) fail(`sourceRefs[${i}].contentHash`, "Hash does not match the source excerpt");
   });
   if (!Array.isArray(value.assetIds) || value.assetIds.length > 8 || value.assetIds.some(id => typeof id !== "string" || !ASSETS.some(a => a.id === id))) fail("assetIds", "Unknown asset ID or more than 8 assets");
-  const descriptor = descriptors.find(d => d.id === value.moduleId);
+  const descriptor = value.moduleId === GENERIC_ID ? GENERIC_DESCRIPTOR : descriptors.find(d => d.id === value.moduleId);
   if (!descriptor) fail("moduleId", "Unsupported capability; route to backend");
   else {
     if (value.moduleVersion !== descriptor.version) fail("moduleVersion", "Unsupported module version");
@@ -122,12 +128,13 @@ export function assessLesson(lesson: VisualLesson, response: AssessmentResponse)
   if (!object(response) || !("answer" in response)) return result("invalid", "Expected a structured assessment response");
   if (response.settings !== undefined) {
     if (!object(response.settings)) return result("invalid", "Expected model settings");
-    const editable = lesson.moduleId === "projectile" ? ["speed", "angle"] : lesson.moduleId === "function-plotter" ? ["pointX", "scale", "shiftY"] : isSimModule(lesson.moduleId) ? controlsOf(simTemplate(lesson.moduleId)!) : SYSTEMS_EDITABLE[lesson.moduleId] ?? [];
+    const editable = lesson.moduleId === "projectile" ? ["speed", "angle"] : lesson.moduleId === "function-plotter" ? ["pointX", "scale", "shiftY"] : isSimModule(lesson.moduleId) ? controlsOf(simTemplate(lesson.moduleId, lesson.settings)!) : SYSTEMS_EDITABLE[lesson.moduleId] ?? [];
     for (const key of Object.keys(response.settings)) if (!editable.includes(key) && JSON.stringify(response.settings[key]) !== JSON.stringify(lesson.settings[key])) return result("invalid", "Only the module's learner controls may change");
     const edited = validateLesson({...lesson, settings:{...lesson.settings,...response.settings}});
     if (!edited.valid) return result("invalid", edited.errors.map(e=>e.message).join("; "));
     lesson = edited.lesson;
   }
+  if (lesson.moduleId === GENERIC_ID && lesson.assessmentId === EXPLORE) return result("ungraded", "This simulation is for exploring: nothing in it is marked. Explain what you saw in the chat.");
   if (isSimModule(lesson.moduleId)) {
     const correct = simMatches(lesson, response.answer);
     return result(correct ? "correct" : "incorrect", correct ? "Matches the model. Explain why, then try a fresh unaided problem." : "Does not match this model. Run it again, watch the graph and explain where your prediction parts from it.");

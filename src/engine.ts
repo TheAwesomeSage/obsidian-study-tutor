@@ -568,7 +568,7 @@ export class Engine {
     const askedOn = before.concept ? Number(Object.entries(state.concepts).find(([, id]) => id === before.concept)?.[0] ?? NaN) : NaN;
     const about = cardSkill !== undefined && cardSkill in state.names ? cardSkill : Number.isFinite(askedOn) ? askedOn : undefined;
     const presented = await this.presentationFor({ dir, topic, state, mode, action: decision?.action ?? null, said, visualAsk, chatPath, concept: about });
-    if (presented && presented.decision.trigger === "explicit" && (presented.lesson || (presented.decision.status !== "text" && presented.fallback))) {
+    if (presented && presented.decision.trigger === "explicit" && (presented.lesson || (presented.decision.status !== "text" && (presented.fallback || presented.generated?.failed)))) {
       return this.presentLocally({ chatPath, chat, state, session, outcome: presented, decision });
     }
 
