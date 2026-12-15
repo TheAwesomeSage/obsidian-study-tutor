@@ -2498,3 +2498,25 @@ test("the policy sets a bank question when only a code-checked answer stands bet
   const { independentChecked: _, ...old } = s;
   assert.equal(decide(input({ skills: [old] })).action, "transfer", "an input logged before the count existed reads as before");
 });
+
+test("revision style asks before it teaches, skips the guess and faded steps, and stops at target", () => {
+  const fresh = skill({ n: 1, level: 1, supported: 1, bankLeft: 2, faded: true });
+  const plain = decide(input({ skills: [fresh] }));
+  assert.equal(plain.action, "pretest", "without revision style a new concept opens with a guess");
+  const r = decide(input({ skills: [fresh], revision: true }));
+  assert.deepEqual([r.action, r.local], ["independent-practice", "bank"]);
+  assert.match(r.reason, /A lesson follows only if it goes wrong/);
+  // After a wrong unaided answer, it teaches.
+  assert.equal(decide(input({ skills: [{ ...fresh, recentFailures: 1, guessed: true }], revision: true })).action, "explain");
+  // Level 2: unaided practice, not guided.
+  assert.equal(decide(input({ skills: [skill({ n: 1, level: 2, supported: 2, bankLeft: 2 })], revision: true })).action, "independent-practice");
+  // At target, ideas not yet asked do not hold it back.
+  const atTarget = skill({ n: 1, level: 3, supported: 3, independent: 2, independentCorrect: 2, bankLeft: 2, uncovered: 3, uncoveredNames: ["a", "b"] });
+  assert.equal(decide(input({ target: 3, skills: [atTarget] })).action, "independent-practice");
+  assert.equal(decide(input({ target: 3, skills: [atTarget], revision: true })).action, "retrieval");
+  // Saved with the learner state, and kept across a recompile.
+  const st = F.blankState("T", 3);
+  st.revision = true;
+  assert.equal(F.parseState(F.serializeState(st, "2026-12-15")).revision, true);
+  assert.equal(F.parseState(F.serializeState(F.blankState("T", 3), "2026-12-15")).revision, undefined);
+});

@@ -582,6 +582,8 @@ export interface LearnerState {
   links?: { skill: number; topic: string; prerequisite: number }[];
   topic: string;
   target: number;
+  /** Revision style in Adaptive: questions first, teaching only after a wrong answer, no guess or faded steps. */
+  revision?: boolean;
   focus: number | null;
   names: Record<number, string>;
   levels: Record<number, number | null>;
@@ -630,6 +632,7 @@ export function newState(topic: Topic, target: number, previous?: LearnerState, 
     return n !== undefined && n in s.names ? n : undefined;
   };
   s.target = previous.target;
+  if (previous.revision) s.revision = true;
   s.misconceptions = [...previous.misconceptions];
   if (previous.misconceptionRecords) s.misconceptionRecords = previous.misconceptionRecords.map((m) => ({ ...m }));
   s.changes = [...(previous.changes ?? [])];
@@ -709,6 +712,7 @@ export function serializeState(s: LearnerState, today: string): string {
     progress: progress(s),
     due: dueCount(s, today),
     target: s.target,
+    ...(s.revision ? { revision: "yes" } : {}),
     focus: s.focus ?? 0,
     new_date: s.newDate || today,
     new_count: s.newCount,
@@ -739,6 +743,7 @@ export function parseState(md: string): LearnerState {
   const { fm, body } = splitFrontmatter(md);
   const s = blankState(fmStr(fm, "topic"), fmNum(fm, "target", 4));
   s.focus = fmNum(fm, "focus", 0) || null;
+  if (fmStr(fm, "revision") === "yes") s.revision = true;
   s.newDate = fmStr(fm, "new_date");
   s.newCount = fmNum(fm, "new_count", 0);
   // Each optional field is read on its own, so one damaged value cannot take the others with it.

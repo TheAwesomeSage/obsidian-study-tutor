@@ -200,6 +200,23 @@ const WHOLE_PLAN_CHARS = 60_000;
  * 8 and at most 40. Notes teach fewer separate abilities than a specification lists clauses.
  */
 export const objectiveBudget = (words: number) => Math.max(8, Math.min(40, Math.round(words / 100)));
+/** A specification lists more separate requirements per word than notes do: about one per 60 words, 8 to 60. */
+export const specBudget = (words: number) => Math.max(8, Math.min(60, Math.round(words / 60)));
+
+/** Below this many words, notes that are mostly a link are not enough to compile from. */
+const THIN_WORDS = 60;
+/**
+ * Why these notes cannot be compiled as they are, or "" when they can: a short note that points
+ * at a page or file the compiler cannot read (a web link, a PDF or an embed) would otherwise be
+ * replaced by a general course on the subject, which is not what the learner asked for.
+ */
+export function thinSource(material: { name: string; text: string }[]): string {
+  const words = material.reduce((n, x) => n + (x.text.match(/\S+/g)?.length ?? 0), 0);
+  if (!material.length || words >= THIN_WORDS) return "";
+  const link = material.map(x => x.text).join("\n").match(/https?:\/\/\S+|!?\[\[[^\]]+\]\]|\]\([^)]+\)/);
+  if (!link) return "";
+  return `The notes have only ${words} words, and most of what they point to (${inline(link[0], 80)}) cannot be read by the compiler. Paste the text of that page or document into the note, then compile again; otherwise the course would be a general one on the subject instead of yours.`;
+}
 /** Objectives whose words overlap at least this much (Jaccard) are one objective. */
 const SAME_OBJECTIVE = 0.75;
 const objectiveTerms = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(t => !/^(the|and|for|with|from|that|this|its|their|given|how|what|when|which|into|about|between|explain|describe|define|identify|understand)$/.test(t)));
@@ -213,6 +230,8 @@ export function sameObjective(a: string, b: string): boolean {
 }
 /** Bumped when the planning prompt changes, so a saved plan from before is asked again. */
 const PLAN_VERSION = "backward-2";
+/** Specification mode: one objective may cover several closely related clauses, so the course stays its size. */
+const SPEC_BUDGET_RULE = "With a specification: keep to about objectiveBudget objectives by giving one objective every clause it covers when clauses ask for the same ability; never leave a testable clause unmapped to do so, and never add an objective the specification does not ask for.";
 /** Notes mode only: what earns an objective, and where everything else goes. */
 const TEACH_ONLY_RULE = "With notes: make an objective only for what the notes themselves teach, with a definition, explanation, reasoning or worked example. An idea the notes only use, name or mention in passing (a language feature, library call or earlier course's topic) is assumed background: list it under background, never as an objective. Merge objectives that would be taught by the same lesson. Never return more objectives than objectiveBudget.";
 /** The prompt's backward-design half: the outcome first, then what it needs, in teaching order. */
@@ -316,6 +335,9 @@ export async function compileCourse(p: {
    */
   confirm?: (e: CompileEstimate) => Promise<number | null>;
 }) {
+  // Nothing is spent on notes that are only a pointer to something the compiler cannot read.
+  const thin = p.mode !== "subject" && !p.expansion && !p.savedSources?.length ? thinSource(p.material) : "";
+  if (thin) throw new Error(thin);
   const start = Date.now(), signal = p.signal;
   const modelKey = p.modelKey ?? p.model;
   const strategy = p.strategy ?? "hybrid";
@@ -461,8 +483,10 @@ export async function compileCourse(p: {
   // Notes that fit one call are planned in one call: batches that each see a slice plan the same idea twice.
   // A specification keeps its batches, so every clause is mapped by a call that has room to list it.
   const whole = !p.expansion && p.mode !== "spec" && chars <= WHOLE_PLAN_CHARS && original.length <= 400;
-  const budget = p.mode === "notes" && !p.expansion ? objectiveBudget(p.material.reduce((n, x) => n + (x.text.match(/\S+/g)?.length ?? 0), 0)) : undefined;
-  const maxObjectives = p.expansion ? Math.min(4, Math.max(1, Math.floor(p.expansion.maxObjectives ?? 4))) : budget ?? Infinity;
+  const words = p.material.reduce((n, x) => n + (x.text.match(/\S+/g)?.length ?? 0), 0);
+  const budget = p.expansion ? undefined : p.mode === "notes" ? objectiveBudget(words) : p.mode === "spec" ? specBudget(words) : undefined;
+  // A specification's budget only guides the plan (one objective may map several clauses): code never drops a mapped clause.
+  const maxObjectives = p.expansion ? Math.min(4, Math.max(1, Math.floor(p.expansion.maxObjectives ?? 4))) : p.mode === "notes" ? budget ?? Infinity : Infinity;
   const target = { title: p.title, goal: p.goal, mode: p.mode, expansion: p.expansion && { kind: p.expansion.kind, gap: p.expansion.gap, maxObjectives }, ...(budget ? { objectiveBudget: budget } : {}) };
   const background: string[] = [];
   const planSource = p.expansion ? rankPassages(original, p.expansion.gap).slice(0, 10) : original;
@@ -492,7 +516,7 @@ export async function compileCourse(p: {
     if (!reused && !localRefused) {
       try {
         plan = await askJson<Plan>(
-          `Inventory the learning objectives before any lesson is written. Respect the stated scope and objective count. Map each testable clause to original passage IDs; use several objectives when a clause asks for distinct abilities. Treat steps of one worked example as one objective. Titles and explanatory context without learning requirements can be left unmapped. For research, propose a concise topical web query per objective, with no personal details, paths, or verbatim private note excerpts. For expansion choose at most four objectives within the gap. ${p.mode === "notes" && !p.expansion ? `${TEACH_ONLY_RULE} ` : ""}${BACKWARD_RULE} ${REFERENCE_RULE}`, input, PLAN);
+          `Inventory the learning objectives before any lesson is written. Respect the stated scope and objective count. Map each testable clause to original passage IDs; use several objectives when a clause asks for distinct abilities. Treat steps of one worked example as one objective. Titles and explanatory context without learning requirements can be left unmapped. For research, propose a concise topical web query per objective, with no personal details, paths, or verbatim private note excerpts. For expansion choose at most four objectives within the gap. ${p.mode === "notes" && !p.expansion ? `${TEACH_ONLY_RULE} ` : ""}${p.mode === "spec" && !p.expansion ? `${SPEC_BUDGET_RULE} ` : ""}${BACKWARD_RULE} ${REFERENCE_RULE}`, input, PLAN);
       } catch (e) {
         stop();
         if (stageRoute !== "local") throw e;

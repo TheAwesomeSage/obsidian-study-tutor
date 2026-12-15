@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CompileCancelled, DEFAULT_RATES, STAGE_VERSIONS, checkpointKey, compileCourse, describeEstimate, nextRates, objectiveBudget, sameObjective, type CompilerCache } from "../src/compiler";
+import { CompileCancelled, DEFAULT_RATES, STAGE_VERSIONS, checkpointKey, compileCourse, describeEstimate, nextRates, objectiveBudget, sameObjective, specBudget, thinSource, type CompilerCache } from "../src/compiler";
 import { parseTopic } from "../src/formats";
 import { canonicalPage, publicIPv4, readablePage, type ResearchProvider } from "../src/compile-research";
 import { indexSource, passageWindow } from "../src/compile-sources";
@@ -896,4 +896,17 @@ test("the estimate uses this computer's past compiles, and leaves out a cost of 
   assert.equal(objectiveBudget(200), 8);
   assert.ok(sameObjective("Explain how fork creates a child process", "Explain how fork() creates a new child process"));
   assert.ok(!sameObjective("Explain how fork creates a child process", "Explain how exec replaces a process image"));
+});
+
+test("notes that are only a pointer to an unreadable page are refused before any call, and a spec plan is given a size", async () => {
+  const c = counted();
+  const link = { name: "Assignment 3", path: "C/Assignment 3.md", text: "Assignment 3 for Software Systems, due Friday. See https://moodle.example/assignment-3 for the brief." };
+  await assert.rejects(run({ mode: "spec", material: [link], call: c.call }), /only 12 words[\s\S]*Paste the text/);
+  assert.equal(Object.values(c.n).reduce((a, b) => a + b, 0), 0, "nothing was spent");
+  assert.equal(thinSource([{ name: "x", text: "Short note with no link at all." }]), "", "a short note without a link is still compiled");
+  assert.match(thinSource([{ name: "x", text: "Read ![[brief.pdf]]" }]), /brief\.pdf/);
+  const spec = counted();
+  await run({ mode: "spec", material: [{ name: "Spec", text: Array.from({ length: 12 }, (_, i) => `A${i + 1}: Explain requirement ${i + 1} of the module in full detail here.`).join("\n\n") }], call: spec.call });
+  assert.equal(spec.inputs.plan[0].objectiveBudget, specBudget(12 * 11));
+  assert.match(JSON.stringify(spec.inputs.plan[0]), /objectiveBudget/);
 });

@@ -488,13 +488,13 @@ export default class StudyTutorPlugin extends Plugin {
     return { mode, material, fm, truncated };
   }
 
-  async compileTopic(p: { title: string; kind: SourceKind; folder: string; goal: string; research?: boolean; existingDir?: string; sources?: string[]; fromAsk?: string }): Promise<CompileResult | null> {
+  async compileTopic(p: { title: string; kind: SourceKind; folder: string; goal: string; research?: boolean; existingDir?: string; sources?: string[]; fromAsk?: string; quick?: boolean }): Promise<CompileResult | null> {
     return this.runCompilation(async (signal, progress, confirm) => {
       progress("Gathering notes…");
       const g = await this.gather(p.kind, p.folder, p.sources);
       const origin = p.fromAsk ?? (p.existingDir ? fmStr((await this.store.loadTopic(p.existingDir).catch(() => null))?.fm ?? {}, "from_ask") : "");
       const fm = origin ? { ...g.fm, from_ask: origin } : g.fm;
-      const req = { title: p.title, mode: g.mode, goal: p.goal, material: g.material, fm, existingDir: p.existingDir, research: p.research, truncated: g.truncated, signal, confirm };
+      const req = { title: p.title, mode: g.mode, goal: p.goal, material: g.material, fm, existingDir: p.existingDir, research: p.research, truncated: g.truncated, signal, confirm, ...(p.quick ? { quick: true } : {}) };
       const res = await (p.existingDir && !g.truncated ? this.engine.refresh({ ...req, existingDir: p.existingDir }, progress) : this.engine.compile(req, progress));
       // The free chat it grew from can open the course from now on. A chat deleted meanwhile changes nothing.
       if (p.fromAsk) await this.engine.linkAskCourse(p.fromAsk, res.dir).catch(() => undefined);
@@ -679,6 +679,11 @@ class NewTopicModal extends Modal {
         researchToggle = t;
         t.setValue(research).onChange((v) => (research = v));
       });
+    let quick = false;
+    new Setting(contentEl)
+      .setName("Quick course for exam revision")
+      .setDesc("Target level 3 (two correct answers, help allowed, no waiting for a later day), and Adaptive asks before it teaches. Both can be changed later on the topic page.")
+      .addToggle((t) => t.setValue(quick).onChange((v) => (quick = v)));
     new Setting(contentEl).setDesc("Compiling reads the notes once and writes a topic card and question bank. Chat turns then load only that card.").addButton((b) =>
       b
         .setButtonText("Compile")
@@ -689,7 +694,7 @@ class NewTopicModal extends Modal {
             return;
           }
           this.close();
-          void this.plugin.compileTopic({ title: title.trim(), kind, folder, goal, research, fromAsk: seed?.fromAsk });
+          void this.plugin.compileTopic({ title: title.trim(), kind, folder, goal, research, fromAsk: seed?.fromAsk, quick });
         }),
     );
   }

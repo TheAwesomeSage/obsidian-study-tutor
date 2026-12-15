@@ -225,6 +225,8 @@ export interface CompileRequest {
   truncated?: boolean;
   expansion?: CompileExpansionRequest;
   savedSources?: SourceRevision[];
+  /** A quick course for exam revision: target level 3 and revision style in Adaptive. */
+  quick?: boolean;
   /** Asked before lessons are written, when there are many: how many objectives to keep, or null to stop. */
   confirm?: (e: CompileEstimate) => Promise<number | null>;
 }

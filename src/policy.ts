@@ -254,6 +254,12 @@ export interface PolicyInput {
   interleave?: boolean;
   /** The open question is that guess: answering it leads straight into the lesson. */
   pendingPretest?: boolean;
+  /**
+   * Revision style (a quick course, or switched on for the topic): questions come first and a
+   * lesson only after a wrong answer, with no guess before a lesson, no faded examples, and no
+   * extra questions once a concept is at target. Unset means off.
+   */
+  revision?: boolean;
 }
 
 export interface Score {
@@ -534,7 +540,7 @@ export function decide(p: PolicyInput): Decision {
 
   const level = s.level;
   // A lesson on something new opens with one unmarked guess: trying first helps the lesson stick.
-  const guessFirst = p.pretest !== false && !s.taught && !s.guessed && (level === null ? p.mode === "teach" : level <= 1);
+  const guessFirst = p.pretest !== false && !p.revision && !s.taught && !s.guessed && (level === null ? p.mode === "teach" : level <= 1);
   if (guessFirst && !(s.bridge && p.mode !== "teach")) {
     return out("pretest", s.n, `${why}Before ${s.name} is taught, one quick guess. It is not marked and never counts against you.`, "a guess before a lesson is never marked and never counts against the level");
   }
@@ -547,7 +553,14 @@ export function decide(p: PolicyInput): Decision {
     if (p.placementReady) return out("diagnose", s.n, "Nothing is placed yet, so a few quick questions set your starting levels.", "", "placement");
     return out("diagnose", s.n, `${why}There is no evidence on ${s.name} yet, so one question finds your starting point.`);
   }
-  const faded = s.faded ? "bank" : null;
+  const faded = s.faded && !p.revision ? "bank" : null;
+  // Revision: a question first. A lesson follows only once an unaided answer has gone wrong.
+  if (p.revision && level <= 1 && s.recentFailures === 0 && !s.lapse) {
+    return out("independent-practice", s.n, `${why}Revision: one question on ${s.name} first. A lesson follows only if it goes wrong.`, "revision asks before it teaches", s.bankLeft > 0 ? "bank" : null);
+  }
+  if (p.revision && level === 2 && s.recentFailures < 2 && !s.lapse) {
+    return out("independent-practice", s.n, `${why}Revision: you can follow ${s.name}, so the next question is without help.`, "revision asks before it teaches", s.bankLeft > 0 ? "bank" : null);
+  }
   if (level <= 1) return out(s.taught ? "worked-example" : "explain", s.n, `${why}${s.name} is new to you${s.taught ? ", so another worked example comes before practice" : ", so it is explained with a worked example first"}.`, "", s.taught ? faded : null);
   if (s.lapse || s.recentFailures >= 2) return out("diagnose-error", s.n, `${why}Your recent unaided answers on ${s.name} were wrong, so the cause is found before more practice.`);
   // Two related methods each done unaided: mix them, so the learner has to choose which applies.
@@ -568,7 +581,7 @@ export function decide(p: PolicyInput): Decision {
     : out("retrieval", s.n, `${why}A delayed check on ${s.name} is due${s.nextCheck ? ` (from ${s.nextCheck})` : ""}. One question without help shows whether it has held.`, "a delayed independent check is taken when it falls due", bank);
   if (level >= p.target && backed) {
     // At target, but a subskill is not done while an idea in it the bank can ask has never been asked.
-    const unasked = s.uncovered ?? 0;
+    const unasked = p.revision ? 0 : s.uncovered ?? 0;
     if (unasked > 0) return out("independent-practice", s.n, `${why}${s.name} is at target, but ${unasked === 1 ? "one idea in it has" : `${unasked} ideas in it have`} not been asked yet${s.uncoveredNames?.length ? `: ${s.uncoveredNames.join("; ")}` : ""}. Those come next.`, "every idea in a subskill is asked at least once before it counts as covered", bank);
     if (s.checkDue) return delayed();
     return out("retrieval", s.n, `${why}${s.name} is at target. A recall question checks that it has held.`, "", bank);

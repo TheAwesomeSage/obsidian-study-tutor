@@ -43,6 +43,13 @@ export async function compile(eng: Engine, req: CompileRequest, onProgress: (msg
     target: s.targetLevel,
     existingDir: preserve ? undefined : req.existingDir,
   });
+  if (req.quick && !preserve) {
+    // A quick course: target level 3, and Adaptive in revision style. Both can be changed on the topic page.
+    const st = await eng.store.loadState(dir, s.targetLevel);
+    st.target = Math.min(3, st.target);
+    st.revision = true;
+    await eng.store.saveState(dir, st);
+  }
   const pkg = await eng.writePackage(dir, req, preserve ? null : existing, undefined, candidate.staged);
   // The course is written, so a blueprint that cannot be planned costs the learner nothing but the offer.
   const blueprints = preserve ? null : await eng.planBlueprints(dir, { signal: req.signal, progress: onProgress }).catch(() => null);

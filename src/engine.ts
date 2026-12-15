@@ -263,6 +263,7 @@ export class Engine {
       ...(s.pretestGuess === false ? { pretest: false } : {}),
       ...(s.interleave === false ? { interleave: false } : {}),
       ...(p.askedUnder === "pretest" ? { pendingPretest: true } : {}),
+      ...(state.revision ? { revision: true } : {}),
     };
   }
 

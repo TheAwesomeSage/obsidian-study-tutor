@@ -191,6 +191,14 @@ export class TopicScreen implements Screen {
       await v.stateChanged(s);
       this.render();
     };
+    // Revision style for Adaptive: questions first, a lesson only after a wrong answer.
+    const revise = button(row, { label: s.revision ? "Revision style: on" : "Revision style: off", icon: "repeat", title: "Adaptive asks a question first and teaches only after a wrong answer, with no guess before a lesson, no part-finished examples and no extra questions once a concept is at target." });
+    revise.onclick = async () => {
+      s.revision = !s.revision || undefined;
+      await v.plugin.store.saveState(dir, s);
+      await v.stateChanged(s);
+      this.render();
+    };
     const open = (path: string) => void v.app.workspace.openLinkText(path, "", true);
     button(row, { label: "Topic card", icon: "file-text", onClick: () => open(`${dir}/topic.md`) });
     button(row, { label: "Question bank", icon: "help-circle", onClick: () => open(`${dir}/questions.md`) });
