@@ -2274,3 +2274,35 @@ test("cold probes: a recompile that retires the open question's concept moves th
   assert.ok(r.reply.length > 0);
   assert.equal(calls(), 0);
 });
+
+// ---------- confident mistakes move up the queue ----------
+
+test("a confident mistake ranks its subskill higher and its bank questions first, and never changes a level", async () => {
+  const { confidentMistakes } = await import("../src/learning-context");
+  const { pickQuizQuestion } = await import("../src/engine-common");
+  const sure = attempt({ id: "sure", skill: 2, questionId: "Q3", result: "incorrect", confidence: 0.9, timestamp: "2026-11-16T10:00:00.000Z" });
+  const unsure = attempt({ id: "unsure", skill: 1, questionId: "Q1", result: "incorrect", confidence: 0.4, timestamp: "2026-11-16T10:00:00.000Z" });
+  assert.deepEqual([...confidentMistakes([sure, unsure], "2026-11-16")], [], "not on the day of the mistake");
+  assert.deepEqual([...confidentMistakes([sure, unsure], "2026-11-17")], [2], "only the confident one, from the next day");
+  assert.deepEqual([...confidentMistakes([{ ...sure, assisted: true }], "2026-11-17")], [], "helped work is not a confident mistake");
+  const fresh = attempt({ id: "fresh", skill: 2, questionId: "Q4", result: "correct", timestamp: "2026-11-17T10:00:00.000Z" });
+  assert.deepEqual([...confidentMistakes([sure, fresh], "2026-11-18")], [], "a fresh unaided check on a later day closes it");
+
+  // The policy: two otherwise equal subskills at target, the one with the confident mistake leads.
+  const skills = [skill({ n: 1, level: 4, supported: 4, independent: 3 }), skill({ n: 2, level: 4, supported: 4, independent: 3, confidentMistake: true })];
+  const ranked = scoreSkills(input({ skills }));
+  assert.equal(ranked[0].n, 2);
+  assert.ok(ranked[0].score > ranked[1].score);
+  assert.equal(scoreSkills(input({ skills: skills.map((k) => ({ ...k, confidentMistake: false })) }))[0].n, 1, "without it the order is unchanged");
+
+  // The bank: a fresh question on that subskill comes before lower-level work, and never the question answered wrongly.
+  const q = (id: string, subskill: number): F.Question => ({ id, subskill, type: "short", question: id, options: [], answer: "1", explanation: "" });
+  const bank = [q("Q1", 1), q("Q2", 1), q("Q3", 2), q("Q4", 2)];
+  const s = F.newState(F.parseTopic(CARD(NAMES)), 4);
+  s.levels[1] = 1;
+  s.levels[2] = 4;
+  s.attempts.push(sure);
+  assert.equal(pickQuizQuestion(bank, s, [], "2026-11-17")?.id, "Q4");
+  s.attempts.pop();
+  assert.equal(pickQuizQuestion(bank, s, [], "2026-11-17")?.id, "Q1", "lowest level first otherwise");
+});

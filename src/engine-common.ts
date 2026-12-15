@@ -3,7 +3,7 @@
 // Obsidian imports.
 
 import { Usage, zeroUsage } from "./claude";
-import { calibrationReview } from "./learning-context";
+import { calibrationReview, confidentMistakes } from "./learning-context";
 import { daysBetween as dayGap } from "./dates";
 import type { ModelProviderSettings } from "./model-provider";
 import { Attempt, Grading, TASK_TYPES, TaskType } from "./evidence";
@@ -315,7 +315,11 @@ export function pickQuizQuestion(questions: Question[], s: LearnerState, asked: 
   const rank = opts.rank ?? (() => 0);
   const check = calibrationReview(s.attempts, today);
   const calibrationRank = (q: Question) => check && q.subskill === check.skill && q.id !== baseQuestionId(check.questionId) ? 0 : 1;
-  return [...left].sort((a, b) => level(a) - level(b) || rank(a) - rank(b) || fresh(a) - fresh(b) || order(a) - order(b) || calibrationRank(a) - calibrationRank(b))[0];
+  // A confident mistake goes to the front of the queue: a fresh question on its subskill, not the one answered wrongly.
+  const sure = confidentMistakes(s.attempts, today);
+  const wrongQs = new Set(s.attempts.filter((a) => a.result === "incorrect" && sure.has(a.skill)).map((a) => baseQuestionId(a.questionId)));
+  const sureRank = (q: Question) => (sure.has(q.subskill) && !wrongQs.has(q.id) ? 0 : 1);
+  return [...left].sort((a, b) => sureRank(a) - sureRank(b) || level(a) - level(b) || rank(a) - rank(b) || fresh(a) - fresh(b) || order(a) - order(b) || calibrationRank(a) - calibrationRank(b))[0];
 }
 
 /** Picks the texts that share the most words with the query, in their original order, within a word budget. */

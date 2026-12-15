@@ -164,6 +164,12 @@ export interface SkillInput {
   /** Exam metadata from the objectives this subskill teaches (examSignals). It scales the priority within fixed bounds. */
   exam?: ExamSignal;
   /**
+   * An unaided answer given with high confidence was wrong, and no fresh unaided question on a later
+   * day has checked it yet (learning-context.ts confidentMistakes). It counts as an error in the
+   * ranking, so the subskill moves up the queue. It never changes a level.
+   */
+  confidentMistake?: boolean;
+  /**
    * Shadow measurement (bkt.ts), logged with the decision so it can be re-scored later.
    * decide() never reads it, and a test holds it to that.
    */
@@ -308,6 +314,10 @@ function examEffect(s: SkillInput, mean: number | null): { factor: number; prior
   return { factor, priority, note, about };
 }
 
+/** What an unchecked confident mistake adds: a floor on the gap, and to the errors part (capped at 1 with the rest). */
+const CONFIDENT_MISTAKE_GAP = 0.4;
+const CONFIDENT_MISTAKE_ERRORS = 0.5;
+
 /** Ranks every subskill. Higher means more worth studying now. */
 export function scoreSkills(p: PolicyInput): Score[] {
   const w = p.weights;
@@ -324,12 +334,14 @@ export function scoreSkills(p: PolicyInput): Score[] {
       // A delayed check that has fallen due is worth doing even at target.
       if (s.checkDue && level >= 3) gap = Math.max(gap, 0.4);
       if (s.lapse) gap = Math.max(gap, 0.5);
+      // A confident mistake is worth a fresh check even at target: the learner does not know it is wrong.
+      if (s.confidentMistake) gap = Math.max(gap, CONFIDENT_MISTAKE_GAP);
       const below = p.skills.filter((o) => o.n !== s.n && (o.level ?? 0) < p.target && rests(o.n, s.n, by)).length;
       const parts = {
         gap: round(gap),
         exam: round(((ex ? ex.priority : Math.min(5, Math.max(0.1, s.priority))) - 1) / 4),
         prerequisite: round(below / Math.max(1, p.skills.length - 1)),
-        errors: round(Math.min(1, s.recentFailures / 3 + (s.lapse ? 0.5 : 0))),
+        errors: round(Math.min(1, s.recentFailures / 3 + (s.lapse ? 0.5 : 0) + (s.confidentMistake ? CONFIDENT_MISTAKE_ERRORS : 0))),
         uncertainty: round(s.level === null ? 1 : 1 / (1 + s.independent)),
         recency: round(s.daysSince === null || level < 2 ? 0 : Math.min(1, s.daysSince / 21)),
         time: p.minutes <= 10 ? (level <= 1 ? -1 : s.bankLeft > 0 ? 1 : 0) : 0,

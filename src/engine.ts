@@ -11,7 +11,7 @@ import { secondsPerItem } from "./scheduler";
 import { Chat, LearnerState, Mode, NextStep, Prereqs, Question, Topic, dueCount, objectiveStamp, applyStateUpdate, chatWords, extractStateTrailer, fmList, fmStr, mastery, placementQuestions, prereqGaps, setLevel, ymd } from "./formats";
 import { ACTION_GUIDE, DEFAULT_WEIGHTS, Decision, POLICY_VERSION, PolicyInput, decide, examSignals, homeStep } from "./policy";
 import { bktShadow, mcqOptions } from "./bkt";
-import { activityBrief, calibrationCue, COACH_RULE } from "./learning-context";
+import { activityBrief, calibrationCue, COACH_RULE, confidentMistakes } from "./learning-context";
 import type { ResearchProvider } from "./compile-research";
 import type { CodeRunner } from "./codetask";
 import { sessionForPrompt } from "./prompt-context";
@@ -197,6 +197,7 @@ export class Engine {
     // Exam metadata scales priority (bounded, policy.ts); BKT rides along in shadow and is only logged.
     const exam = p.topic ? examSignals(p.topic, today) : {};
     const options = mcqOptions(p.questions);
+    const confident = confidentMistakes(state.attempts, today);
     // A twin the learner can do on their own is a bridge, until a bridge has been answered on this concept.
     const bridgeFor = (n: number): { bridge?: { id: string; name: string; topic: string } } => {
       if (state.attempts.some((a) => a.skill === n && a.transferFrom)) return {};
@@ -235,6 +236,7 @@ export class Engine {
         needsEdgeCase: !e.edgeCase,
         ...(unasked.length ? { uncovered: unasked.length, uncoveredNames: unasked.slice(0, 2).map((i) => ideaLabel(i, 60)) } : {}),
         ...(exam[n] ? { exam: exam[n] } : {}),
+        ...(confident.has(n) ? { confidentMistake: true } : {}),
         ...(shadow ? { shadow } : {}),
       };
     });
