@@ -47,6 +47,22 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
     return { reply, changes: [], state, usage, local: true, tools };
   };
 
+  if (phase === "on" && NEW_TO_THIS.test(text)) {
+    // A learner starting from scratch: no levels are set (nothing was shown), and teaching starts at the beginning.
+    if (text) chat.messages.push({ role: "you", text });
+    chat.fm.placement = "done";
+    chat.fm.placement_step = fmStr(chat.fm, "placement_mode") === "adaptive" ? "done" : "";
+    chat.fm.card = "";
+    chat.fm.queue = [];
+    chat.fm.pending_confidence = "";
+    chat.fm.await_continue = "yes";
+    const first = Object.keys(state.names).map(Number).sort((a, b) => a - b)[0];
+    if (first !== undefined) {
+      state.focus = first;
+      await eng.store.saveState(dir, state);
+    }
+    return say(`No problem: we'll start from the beginning${first !== undefined ? ` with **${state.names[first]}**` : ""}. Nothing was marked, and your levels will come from how you do as we go. Press **Continue** to begin.`, null);
+  }
   if (phase === "on" && /^skip (pretest|placement)[.!]?$/i.test(text)) {
     chat.fm.placement = "done";
     chat.fm.card = "";
@@ -73,9 +89,11 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
       chat.fm.card = "";
       return say(selfRatingPrompt(state), null);
     }
-    chat.fm.queue = queue.map((q) => q.id);
-    chat.fm.card = queue[0].id;
-    return say(`**Placement** · ${queue.length} quick question${queue.length === 1 ? "" : "s"} to find your starting level, one per subskill. They are marked by the plugin, so this uses no tokens. Say **skip** for anything you have not met.\n\n---\n\n${formatQuizQuestion(queue[0], state)}`, queue[0]);
+    const asked = spreadPlacement(queue, PLACEMENT_MAX);
+    chat.fm.queue = asked.map((q) => q.id);
+    chat.fm.card = asked[0].id;
+    const across = asked.length < queue.length ? `, spread across the ${queue.length} subskills` : ", one per subskill";
+    return say(`**Placement** · ${asked.length} quick question${asked.length === 1 ? "" : "s"} to find your starting level${across}. They are marked by the plugin, so this uses no tokens. Say **skip** for anything you have not met, or **I'm new to this** to skip placement and start from the beginning.\n\n---\n\n${formatQuizQuestion(asked[0], state)}`, asked[0]);
   }
 
   const adaptive = fmStr(chat.fm, "placement_mode") === "adaptive";
@@ -116,7 +134,7 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
   }
 
   const mark = codeMark(pending, answer);
-  if (mark === "letter") return say("Reply with one letter, for example **B**, or say **skip**.", pending);
+  if (mark === "letter") return say(`Start your answer with one letter, for example **B** or **B, because…**, or say **skip**.\n\n${formatQuizQuestion(pending, state)}`, pending);
   // Placement never calls a model. What code cannot decide is left unplaced: a check that
   // failed or could not tell is not a wrong answer.
   const sym = mark === "model" && pending.type === "short" ? await eng.checkEquivalent(pending.answer, answer) : null;
@@ -188,6 +206,21 @@ export async function placementTurn(eng: Engine, dir: string, chatPath: string, 
   return res;
 }
 
+/** Fixed placement asks at most this many questions; adaptive placement keeps its own budget. */
+export const PLACEMENT_MAX = 8;
+/** "I'm new to this" and its usual wordings: end placement without marking anything. */
+export const NEW_TO_THIS = /^\s*(?:i'?m |i am )?(?:(?:completely|totally|very|brand) )?(?:new to (?:this|it|the topic|this topic)|never (?:studied|seen|learned|learnt|done) (?:this|it|any of this)|start(?:ing)? from (?:scratch|the (?:beginning|start))|skip placement and start|a beginner|beginner)\s*[.!]?\s*$/i;
+
+/**
+ * At most `max` placement questions, in teaching order: the first subskill (prerequisites come
+ * first), the last, and evenly between. Subskills not asked about stay unplaced.
+ */
+export function spreadPlacement<T>(queue: T[], max: number): T[] {
+  if (queue.length <= max) return queue;
+  const picks = new Set(Array.from({ length: max }, (_, i) => Math.round((i * (queue.length - 1)) / (max - 1))));
+  return queue.filter((_, i) => picks.has(i));
+}
+
 // ---------- adaptive placement ----------
 
 const RATING_WORDS = "**0** never met it, **1** heard of it, **2** can use it with help, **3** confident";
@@ -196,7 +229,7 @@ const RATING_WORDS = "**0** never met it, **1** heard of it, **2** can use it wi
 function selfRatingPrompt(state: LearnerState): string {
   const ns = Object.keys(state.names).map(Number).sort((a, b) => a - b);
   const list = ns.map((n, i) => `${i + 1}. ${state.names[n]}`).join("\n");
-  return `**Placement** · a few quick questions to find your starting level, chosen where they tell most and stopped once the answers are clear enough.\n\nFirst, optionally, rate each subskill: ${RATING_WORDS}.\n\n${list}\n\nReply with one number per subskill in this order, for example **${ns.map((_, i) => [2, 1, 0, 3][i % 4]).join(" ")}**, or say **skip** to go straight to the questions. Say **skip pretest** at any point to stop.`;
+  return `**Placement** · a few quick questions to find your starting level, chosen where they tell most and stopped once the answers are clear enough.\n\nFirst, optionally, rate each subskill: ${RATING_WORDS}.\n\n${list}\n\nReply with one number per subskill in this order, for example **${ns.map((_, i) => [2, 1, 0, 3][i % 4]).join(" ")}**, or say **skip** to go straight to the questions. Say **skip pretest** at any point to stop, or **I'm new to this** to skip placement and start from the beginning.`;
 }
 
 /** Self-ratings by subskill from a reply such as "2 1 0" or "210"; {} for a skip; null when the reply cannot be read. */

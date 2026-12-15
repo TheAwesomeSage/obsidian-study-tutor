@@ -222,6 +222,7 @@ export class Engine {
         supported: m.supported,
         independent: e.independent,
         independentCorrect: e.independentCorrect,
+        independentChecked: e.independentChecked,
         recentFailures: e.recentFailures,
         lapse: e.lapse,
         // Retention is measured from unaided work; helped answers do not renew it.

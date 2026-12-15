@@ -2,7 +2,7 @@ import { App, Modal, Notice, Plugin, PluginSettingTab, Setting, TFile, Workspace
 import { usageLine } from "./claude";
 import { callModel, compileStrategyFor, COMPILE_STRATEGIES, modelCliPath, modelFor, MODEL_PROVIDERS, providerFor, type CompileStrategy } from "./model-provider";
 import { braveResearch, DEFAULT_RESEARCH_LIMITS, researchLimits, type ResearchLimits } from "./compile-research";
-import { CompileCancelled, type CompileMetrics, type ExpansionRequest } from "./compiler";
+import { CompileCancelled, DEFAULT_RATES, describeEstimate, nextRates, type CompileEstimate, type CompileMetrics, type CompileRates, type ExpansionRequest } from "./compiler";
 import { CompileResult, Engine, EngineSettings, Material } from "./engine";
 import { Frontmatter, SourceMode, fmList, fmStr, splitFrontmatter, words } from "./formats";
 import { DEFAULT_WEIGHTS, PolicyWeights, WEIGHT_LABELS } from "./policy";
@@ -91,6 +91,8 @@ interface PluginData {
   drafts: Record<string, string>;
   /** Where each concept sits on the knowledge graph, so the map stays familiar. */
   graphLayout: Record<string, [number, number]>;
+  /** Time and cost per lesson group from compiles on this computer, for the estimate shown before lessons are written. */
+  compileRates?: CompileRates;
   /** Each layout keeps its own saved coordinates; the previous map survives tree adoption. */
   graphLayoutMode?: GraphLayoutStyle;
   graphLayouts?: Partial<Record<GraphLayoutStyle,Positions>>;
@@ -223,7 +225,7 @@ export default class StudyTutorPlugin extends Plugin {
     });
     const saved = ((await this.loadData()) ?? {}) as Partial<PluginData>;
     const layoutMode=saved.graphLayoutMode&&["tree","connected","clusters"].includes(saved.graphLayoutMode)?saved.graphLayoutMode:undefined;
-    this.data = { settings: { ...DEFAULTS, ...(saved.settings ?? {}) }, activeTopic: saved.activeTopic ?? "", activeChat: saved.activeChat ?? {}, skills: saved.skills ?? {}, settingsVersion: saved.settingsVersion ?? 1, drafts: saved.drafts ?? {}, graphLayout: saved.graphLayout ?? {}, graphLayoutMode:layoutMode, graphLayouts:saved.graphLayouts??{} };
+    this.data = { settings: { ...DEFAULTS, ...(saved.settings ?? {}) }, activeTopic: saved.activeTopic ?? "", activeChat: saved.activeChat ?? {}, skills: saved.skills ?? {}, settingsVersion: saved.settingsVersion ?? 1, drafts: saved.drafts ?? {}, graphLayout: saved.graphLayout ?? {}, graphLayoutMode:layoutMode, graphLayouts:saved.graphLayouts??{}, compileRates: saved.compileRates };
     // Settings saved by an older version have no weights; a partly filled set is completed from the defaults.
     this.data.settings.weights = { ...DEFAULT_WEIGHTS, ...(saved.settings?.weights ?? {}) };
     this.data.settings.scheduler = saved.settings?.scheduler === "sm2" ? "sm2" : "fsrs";
@@ -487,12 +489,12 @@ export default class StudyTutorPlugin extends Plugin {
   }
 
   async compileTopic(p: { title: string; kind: SourceKind; folder: string; goal: string; research?: boolean; existingDir?: string; sources?: string[]; fromAsk?: string }): Promise<CompileResult | null> {
-    return this.runCompilation(async (signal, progress) => {
+    return this.runCompilation(async (signal, progress, confirm) => {
       progress("Gathering notes…");
       const g = await this.gather(p.kind, p.folder, p.sources);
       const origin = p.fromAsk ?? (p.existingDir ? fmStr((await this.store.loadTopic(p.existingDir).catch(() => null))?.fm ?? {}, "from_ask") : "");
       const fm = origin ? { ...g.fm, from_ask: origin } : g.fm;
-      const req = { title: p.title, mode: g.mode, goal: p.goal, material: g.material, fm, existingDir: p.existingDir, research: p.research, truncated: g.truncated, signal };
+      const req = { title: p.title, mode: g.mode, goal: p.goal, material: g.material, fm, existingDir: p.existingDir, research: p.research, truncated: g.truncated, signal, confirm };
       const res = await (p.existingDir && !g.truncated ? this.engine.refresh({ ...req, existingDir: p.existingDir }, progress) : this.engine.compile(req, progress));
       // The free chat it grew from can open the course from now on. A chat deleted meanwhile changes nothing.
       if (p.fromAsk) await this.engine.linkAskCourse(p.fromAsk, res.dir).catch(() => undefined);
@@ -509,7 +511,7 @@ export default class StudyTutorPlugin extends Plugin {
   }
 
   /** `keepChat`: the free chat a course grew from. If it is still open, it stays open when the compile ends. */
-  private async runCompilation(run: (signal: AbortSignal, progress: (msg: string) => void) => Promise<CompileResult>, keepChat?: string): Promise<CompileResult | null> {
+  private async runCompilation(run: (signal: AbortSignal, progress: (msg: string) => void, confirm: (e: CompileEstimate) => Promise<number | null>) => Promise<CompileResult>, keepChat?: string): Promise<CompileResult | null> {
     if (this.activeCompile) {
       new Notice("Study Tutor: a compilation is already running.");
       return null;
@@ -533,10 +535,28 @@ export default class StudyTutorPlugin extends Plugin {
       }
       notice.setMessage(content);
     };
+    // Shown in the same notice once objectives are planned and before lessons are written.
+    const confirm = (e: CompileEstimate) => new Promise<number | null>(resolve => {
+      const content = document.createDocumentFragment();
+      content.append(`Study Tutor: ${describeEstimate(e, this.data.compileRates ?? DEFAULT_RATES)} `);
+      const half = Math.max(6, Math.ceil(e.objectives / 12) * 6);
+      const choices: [string, number | null][] = [["Continue", e.objectives], ...(half < e.objectives ? [[`Only the first ${half}`, half] as [string, number]] : []), ["Cancel", null]];
+      for (const [label, value] of choices) {
+        const b = document.createElement("button");
+        b.textContent = label;
+        b.addEventListener("click", ev => { ev.stopPropagation(); resolve(value); }, { once: true });
+        content.append(b);
+      }
+      controller.signal.addEventListener("abort", () => resolve(null), { once: true });
+      notice.setMessage(content);
+    });
     try {
       progress("Preparing compilation…");
-      const res = await run(controller.signal, progress);
+      const res = await run(controller.signal, progress, confirm);
       notice.hide();
+      if (res.metrics?.groups) {
+        this.data.compileRates = nextRates(this.data.compileRates ?? DEFAULT_RATES, { groups: res.metrics.groups, groupsReused: res.metrics.groupsReused ?? 0, elapsedMs: res.metrics.elapsedMs, costUsd: res.usage.costUsd });
+      }
       const how = res.refresh === "unchanged" ? `Nothing changed (${res.why}); no model was called.` : res.refresh === "partial" ? `Refreshed subskill ${(res.subskillsRefreshed ?? []).join(", ")} (${res.why}).` : res.refresh === "full" ? `Compiled in full: ${res.why}.` : "";
       const stats = res.metrics;
       const activity = stats ? `\n${stats.searches} search attempts · ${stats.pages} pages requested · ${stats.cacheHits} cache hits · Ollama ${(stats.localMs / 1000).toFixed(1)}s (${stats.localCalls} calls)${stats.generators || stats.generatorsRejected ? ` · question generators: ${stats.generators ?? 0} kept, ${stats.generatorsRejected ?? 0} dropped` : ""}${stats.codeTasks || stats.codeTasksRejected ? ` · code tasks: ${stats.codeTasks ?? 0} kept, ${stats.codeTasksRejected ?? 0} dropped` : ""}` : "";

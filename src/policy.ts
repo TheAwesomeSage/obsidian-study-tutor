@@ -6,7 +6,7 @@
 import { dayNumber } from "./dates";
 import type { Mode, NextStep, Topic } from "./formats";
 import type { Intent } from "./session";
-import type { Attempt } from "./evidence";
+import { CHECKED_FOR, type Attempt } from "./evidence";
 import { BKT_DEFAULTS, BktParams, BrierComparison, bktAll, bktTrace, brierComparison } from "./bkt";
 
 /**
@@ -138,6 +138,8 @@ export interface SkillInput {
   supported: number;
   independent: number;
   independentCorrect: number;
+  /** Of those, how many code marked or confirmed (evidence.ts checkedByCode). Unset reads as enough, as in inputs logged before it existed. */
+  independentChecked?: number;
   recentFailures: number;
   lapse: boolean;
   /** Days since the last unaided attempt. Helped work does not count as renewed retention. Null when there is none. */
@@ -575,6 +577,10 @@ export function decide(p: PolicyInput): Decision {
     return out("independent-practice", s.n, `${why}${s.name} needs ${2 - s.independentCorrect} more correct answer${2 - s.independentCorrect === 1 ? "" : "s"} without help before it can move up.`, "", bank);
   }
   if (s.supported < 4) {
+    // Level 4 needs one unaided answer code checked; a bank question is marked by code, so it comes first.
+    if (s.independentChecked !== undefined && s.independentChecked < CHECKED_FOR[4] && bank) {
+      return out("independent-practice", s.n, `${why}${s.name} needs one unaided answer the plugin checks itself before it can reach level 4, so a question-bank question comes next.`, "level 4 needs an answer checked by code, not only a tutor's judgement", bank);
+    }
     if (s.transferReady === false) {
       return out("independent-practice", s.n, `${why}${s.name} now needs a transfer question on a later day than your first unaided success, so that is due from tomorrow. Practice today keeps it going but cannot raise the level.`, "a transfer question is set only when it can count", bank);
     }

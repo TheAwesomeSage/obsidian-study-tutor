@@ -18,7 +18,13 @@ export interface CompileObjective {
   unmapped?: boolean;
 }
 export interface DetailedLesson { objective: string; subskill: number; text: string; passages: string[]; questions: string[] }
-export interface ObjectiveAvailability { objective: string; sources: string[]; lessons: number[]; questions: string[]; gaps: string[] }
+export interface ObjectiveAvailability {
+  objective: string; sources: string[]; lessons: number[]; questions: string[];
+  /** What this objective's own sources, lesson or questions lack. Empty means verified. */
+  gaps: string[];
+  /** Earlier prerequisites that have gaps of their own. They do not unverify this objective, but its lesson builds on them. */
+  inherited?: string[];
+}
 export interface ExpansionRequest {
   kind: "prerequisite" | "extension";
   anchorDir: string;
@@ -61,6 +67,44 @@ export interface CompileMetrics {
   /** Hybrid only: passage selections sent to the main provider because the local reply failed its checks. */
   localEscalations?: number;
 }
+/** The work left once objectives are planned: what `confirm` is shown. */
+export interface CompileEstimate {
+  objectives: number;
+  /** Lesson groups to write, each one synthesis call and one audit call, less those saved from an earlier run. */
+  groups: number;
+  calls: number;
+  /** Calls already made, for planning and passage selection. */
+  callsSoFar: number;
+  usageSoFar: { costUsd: number };
+  elapsedMs: number;
+  background: string[];
+}
+/** Lesson groups at or above this ask before they are written. */
+export const CONFIRM_GROUPS = 3;
+
+/** What one lesson group (synthesis plus audit) took on this computer, averaged over recent compiles. */
+export interface CompileRates { msPerGroup: number; usdPerGroup: number; runs: number }
+/** Before any compile has run here: about what a group took in a 15-group compile of three notes. */
+export const DEFAULT_RATES: CompileRates = { msPerGroup: 130_000, usdPerGroup: 0.24, runs: 0 };
+
+/** The rates with one finished compile folded in (newer runs count for more); unchanged when it wrote no new groups. */
+export function nextRates(old: CompileRates, done: { groups: number; groupsReused: number; elapsedMs: number; costUsd: number }): CompileRates {
+  const fresh = done.groups - done.groupsReused;
+  if (fresh < 1 || !(done.elapsedMs > 0)) return old;
+  const k = old.runs ? 0.4 : 1;
+  const mix = (a: number, b: number) => a + k * (b - a);
+  return { msPerGroup: Math.round(mix(old.msPerGroup, done.elapsedMs / fresh)), usdPerGroup: Math.round(mix(old.usdPerGroup, done.costUsd / fresh) * 1000) / 1000, runs: old.runs + 1 };
+}
+
+/** The estimate in a sentence, as shown before lessons are written. A cost of 0 (a subscription that reports none) is left out. */
+export function describeEstimate(e: CompileEstimate, r: CompileRates): string {
+  const min = Math.max(1, Math.round((e.groups * r.msPerGroup) / 60_000));
+  const usd = e.groups * r.usdPerGroup;
+  const cost = usd > 0 ? `, about $${usd.toFixed(2)}${r.runs ? "" : " (a first guess)"}` : "";
+  const bg = e.background.length ? ` Assumed background, not taught: ${e.background.slice(0, 6).join(", ")}${e.background.length > 6 ? "…" : ""}.` : "";
+  return `${e.objectives} objectives planned. Writing their lessons takes about ${e.calls} more model calls, about ${min} min${cost}.${bg}`;
+}
+
 /** What the course is for: one task the learner should do unaided at the end, and how to tell it is done well. */
 export interface CourseOutcome {
   task: string;
@@ -126,7 +170,7 @@ type DraftUnit = {
   structure?: string;
 };
 type Synthesis = { overview: string; subject: string; units: DraftUnit[] };
-const VERSION = "2026-11-staged-2";
+const VERSION = "2026-12-staged-3";
 const LOCAL_VERSION = "passage-selector-1";
 // Checkpoint versions of the lesson stages. Bump one whenever that stage's prompt, schema or the
 // validation and use of its reply changes. The keys also digest the prompt and schema, so a missed
@@ -136,7 +180,7 @@ const SYNTHESIS_VERSION = "synthesis-4";
 const GENERATOR_RULE = `For a short question whose answer is one number computed from values in the question, set generator to a one-line JSON family spec so code can make fresh numbers; otherwise use the empty string. The spec: {"v":${FAMILY_SPEC_VERSION},"params":{"u":{"min":1,"max":9,"step":1}},"where":["conditions such as a!=0"],"template":"the question with {u} for each value and {=expr} for a computed one","answer":"expression over the params","dp":decimal places when the answer is rounded,"steps":["worked steps, same placeholders"],"mistakes":[{"label":"a common mistake","expr":"the value it gives","step":index of the step it breaks,"says":"what that step says when the mistake is made"}],"tests":[{"params":{"u":3},"answer":the question's own answer}]}. Expressions use + - * / ^, parentheses, pi, e and sqrt, abs, sin, cos, tan, exp, ln, log10, min, max, round, floor, ceil only. Keep bounds realistic for the context, and include the question as written as the first test.`;
 /** How a programming objective gets a coding exercise whose tests code can run (codequestions.ts). */
 const CODE_RULE = `When an objective is about writing code (a programming language, data structures, algorithms, concurrency, systems or numerical programming), one of its questions may be a coding exercise: type "code", the task in question, a complete reference solution in answer, and code set to a one-line JSON task. For any other question leave code empty. The task: {"language":"python, cpp or c","entry":"Python only: the function each test calls; leave it out for a program that reads standard input","tests":[{"name":"a short label","stdin":"the program's input","args":[JSON values, entry tasks only],"expected":"the exact expected output, or for an entry task the return value as JSON text","hidden":true for a test kept back until the answer is marked,"compare":"trim, exact, tokens or float"}],"timeLimitMs":2000,"concurrent":true only when it uses threads or shared state,"starter":"optional starting code"}. Tests are data, never code: write 3 to 8, at least one visible and the edge cases hidden, each expected value worked out from the task and checked against your reference solution. Use the rubric only for what tests cannot check, such as a required complexity bound.`;
-const AUDIT_VERSION = "audit-2";
+const AUDIT_VERSION = "audit-3";
 const MAX_LOCAL = 8;
 const BATCH_CHARS = 16_000;
 const OBJECTIVES_PER_SYNTHESIS = 6;
@@ -146,9 +190,31 @@ const integer = { type: "integer" };
 const bool = { type: "boolean" };
 const arr = (items: Schema, maxItems: number): Schema => ({ type: "array", items, maxItems });
 const obj = (properties: Record<string, Schema>): Schema => ({ type: "object", properties, required: Object.keys(properties), additionalProperties: false });
-const PLAN = obj({ outcome: obj({ task: str, criteria: arr(str, 12) }), objectives: arr(obj({ text: str, references: arr(str, 24), search: str }), 150) });
+const PLAN_REQUIRED = obj({ outcome: obj({ task: str, criteria: arr(str, 12) }), objectives: arr(obj({ text: str, references: arr(str, 24), search: str }), 150) });
+// `background` is optional, so a plan saved before it existed still passes.
+const PLAN: Schema = { ...PLAN_REQUIRED, properties: { ...(PLAN_REQUIRED.properties as Record<string, Schema>), background: arr(str, 40) } };
+/** Notes this long or shorter are planned in one call, so the planner sees every note whole. */
+const WHOLE_PLAN_CHARS = 60_000;
+/**
+ * The most objectives notes of this many words should become: about one per 100 words, at least
+ * 8 and at most 40. Notes teach fewer separate abilities than a specification lists clauses.
+ */
+export const objectiveBudget = (words: number) => Math.max(8, Math.min(40, Math.round(words / 100)));
+/** Objectives whose words overlap at least this much (Jaccard) are one objective. */
+const SAME_OBJECTIVE = 0.75;
+const objectiveTerms = (s: string) => new Set((s.toLowerCase().match(/[\p{L}\p{N}]{3,}/gu) ?? []).filter(t => !/^(the|and|for|with|from|that|this|its|their|given|how|what|when|which|into|about|between|explain|describe|define|identify|understand)$/.test(t)));
+/** True when two planned objectives say the same thing. */
+export function sameObjective(a: string, b: string): boolean {
+  const x = objectiveTerms(a), y = objectiveTerms(b);
+  if (!x.size || !y.size) return a.trim().toLowerCase() === b.trim().toLowerCase();
+  let both = 0;
+  for (const t of x) if (y.has(t)) both++;
+  return both / (x.size + y.size - both) >= SAME_OBJECTIVE;
+}
 /** Bumped when the planning prompt changes, so a saved plan from before is asked again. */
-const PLAN_VERSION = "backward-1";
+const PLAN_VERSION = "backward-2";
+/** Notes mode only: what earns an objective, and where everything else goes. */
+const TEACH_ONLY_RULE = "With notes: make an objective only for what the notes themselves teach, with a definition, explanation, reasoning or worked example. An idea the notes only use, name or mention in passing (a language feature, library call or earlier course's topic) is assumed background: list it under background, never as an objective. Merge objectives that would be taught by the same lesson. Never return more objectives than objectiveBudget.";
 /** The prompt's backward-design half: the outcome first, then what it needs, in teaching order. */
 const BACKWARD_RULE = "Plan backwards from the goal. First state the outcome: one task, in the goal's own setting, that the learner should be able to do unaided at the end, and up to six observable success criteria for it. Then list the objectives that task needs, in teaching order: prerequisites first; if the goal says where to start, that first; the abilities the task itself uses last. With no notes (subject mode), list only what the outcome needs. With notes or a specification, still map every testable clause; only the order follows the outcome. For expansion, the outcome is the gap itself. If an outcome is supplied, it was stated by an earlier batch of the same course: repeat it or leave it empty, and plan against it.";
 const REVIEW = obj({ fetch: arr(obj({ objective: str, url: str }), 6), searches: arr(obj({ objective: str, query: str }), 4), inspect: arr(obj({ passage: str, offset: integer }), 5) });
@@ -165,7 +231,7 @@ const UNIT = obj({
 const UNIT_WITH_STRUCTURE: Schema = { ...UNIT, properties: { ...(UNIT.properties as Record<string, Schema>), structure: { ...str, enum: ["", ...STRUCTURES.map((x) => x.slug)] } } };
 const SYNTHESIS = obj({ overview: str, subject: str, units: arr(UNIT_WITH_STRUCTURE, 6) });
 const AUDIT = obj({ rows: arr(obj({ objective: str, sources: arr(str, 8), teaching: bool, questions: arr(str, 24), gap: str }), 12) });
-const AUDIT_PROMPT = `Audit every supplied objective by its exact ID. Sources must support its explanation; a title, mere mention or syllabus clause is not supporting evidence. An uncertain selector flag means inspect the original text yourself. Mark teaching true if a supplied lesson genuinely teaches the objective with a usable worked example or application and any needed assumptions. List the IDs of questions aligned to that objective and answerable from that lesson; a lesson's probes are questions too, so judge each probe by the same test and list it when it passes. If all three are sufficient leave gap empty. ${REFERENCE_RULE}`;
+const AUDIT_PROMPT = `Audit every supplied objective by its exact ID. Sources must support its explanation; a title, mere mention or syllabus clause is not supporting evidence. Passages flagged uncertain were chosen by text matching rather than by the plan: judge them on the text given. When evidence falls short, say which specific idea is missing. Mark teaching true if a supplied lesson genuinely teaches the objective with a usable worked example or application and any needed assumptions. List the IDs of questions aligned to that objective and answerable from that lesson; a lesson's probes are questions too, so judge each probe by the same test and list it when it passes. If all three are sufficient leave gap empty. ${REFERENCE_RULE}`;
 
 export class CompileCancelled extends Error {
   /** Lesson groups finished and saved before the cancellation, once compilation reached them. */
@@ -244,6 +310,11 @@ export async function compileCourse(p: {
   signal?: AbortSignal; progress?: (s: string) => void; cache: CompilerCache;
   limits?: Partial<ResearchLimits>; provider?: ResearchProvider | null; local?: LocalModel | null;
   call: (o: ModelCall) => Promise<CallResult>;
+  /**
+   * Asked once objectives are planned and before lessons are written, when that work is large:
+   * resolves to how many objectives to build lessons for, or null to stop (CompileCancelled).
+   */
+  confirm?: (e: CompileEstimate) => Promise<number | null>;
 }) {
   const start = Date.now(), signal = p.signal;
   const modelKey = p.modelKey ?? p.model;
@@ -379,15 +450,23 @@ export async function compileCourse(p: {
   }
   if (p.truncated) issues.push("Some input notes were outside the selection limit.");
   const sourceKeys = new Set<string>();
-  const sources = [...new Map([...p.material.map(x => indexSource(x)), ...(p.savedSources ?? [])].map(s => [s.id, s])).values()];
+  // Notes keep a bulleted definition together; a specification is mapped clause by clause.
+  const granularity = p.mode === "spec" ? "clauses" : "sections";
+  const sources = [...new Map([...p.material.map(x => indexSource(x, granularity)), ...(p.savedSources ?? [])].map(s => [s.id, s])).values()];
   for (const s of sources) { stop(); if (await save(`source-${s.id}`, s)) sourceKeys.add(s.id); }
   const original = sources.flatMap(s => s.passages);
   const full = p.material.map(x => ({ title: x.name, text: x.text }));
-  const short = !p.expansion && p.material.reduce((n, x) => n + x.text.length, 0) <= Math.min(16_000, p.singlePassWords * 5);
-  const maxObjectives = p.expansion ? Math.min(4, Math.max(1, Math.floor(p.expansion.maxObjectives ?? 4))) : Infinity;
-  const target = { title: p.title, goal: p.goal, mode: p.mode, expansion: p.expansion && { kind: p.expansion.kind, gap: p.expansion.gap, maxObjectives } };
+  const chars = p.material.reduce((n, x) => n + x.text.length, 0);
+  const short = !p.expansion && chars <= Math.min(16_000, p.singlePassWords * 5);
+  // Notes that fit one call are planned in one call: batches that each see a slice plan the same idea twice.
+  // A specification keeps its batches, so every clause is mapped by a call that has room to list it.
+  const whole = !p.expansion && p.mode !== "spec" && chars <= WHOLE_PLAN_CHARS && original.length <= 400;
+  const budget = p.mode === "notes" && !p.expansion ? objectiveBudget(p.material.reduce((n, x) => n + (x.text.match(/\S+/g)?.length ?? 0), 0)) : undefined;
+  const maxObjectives = p.expansion ? Math.min(4, Math.max(1, Math.floor(p.expansion.maxObjectives ?? 4))) : budget ?? Infinity;
+  const target = { title: p.title, goal: p.goal, mode: p.mode, expansion: p.expansion && { kind: p.expansion.kind, gap: p.expansion.gap, maxObjectives }, ...(budget ? { objectiveBudget: budget } : {}) };
+  const background: string[] = [];
   const planSource = p.expansion ? rankPassages(original, p.expansion.gap).slice(0, 10) : original;
-  const batches = short && original.length <= 100 ? [original.map(k => excerpt(k, k.text.length))] : planningBatches(planSource);
+  const batches = (short && original.length <= 100) || whole ? [original.map(k => excerpt(k, k.text.length))] : planningBatches(planSource);
   if (!batches.length) batches.push([]);
   const inventory: CompileObjective[] = [];
   let outcome: CourseOutcome | undefined;
@@ -406,14 +485,14 @@ export async function compileCourse(p: {
     notify(`Reading scope and objectives (${i + 1}/${batches.length})…`);
     const input = { ...target, ...(outcome ? { outcome } : {}), passages: batch, materialInFull: short && i === 0 ? full : undefined, research: !!p.research };
     const key = `plan-${digest(JSON.stringify([VERSION, PLAN_VERSION, stageAlias, input]))}`;
-    type Plan = { outcome: CourseOutcome; objectives: Omit<CompileObjective, "id">[] };
+    type Plan = { outcome: CourseOutcome; objectives: Omit<CompileObjective, "id">[]; background?: string[] };
     const cached = localRefused ? null : await checkpoint<Plan>(key, PLAN);
     const reused = !!cached;
     let plan = cached;
     if (!reused && !localRefused) {
       try {
         plan = await askJson<Plan>(
-          `Inventory the learning objectives before any lesson is written. Respect the stated scope and objective count. Map each testable clause to original passage IDs; use several objectives when a clause asks for distinct abilities. Treat steps of one worked example as one objective. Titles and explanatory context without learning requirements can be left unmapped. For research, propose a concise topical web query per objective, with no personal details, paths, or verbatim private note excerpts. For expansion choose at most four objectives within the gap. ${BACKWARD_RULE} ${REFERENCE_RULE}`, input, PLAN);
+          `Inventory the learning objectives before any lesson is written. Respect the stated scope and objective count. Map each testable clause to original passage IDs; use several objectives when a clause asks for distinct abilities. Treat steps of one worked example as one objective. Titles and explanatory context without learning requirements can be left unmapped. For research, propose a concise topical web query per objective, with no personal details, paths, or verbatim private note excerpts. For expansion choose at most four objectives within the gap. ${p.mode === "notes" && !p.expansion ? `${TEACH_ONLY_RULE} ` : ""}${BACKWARD_RULE} ${REFERENCE_RULE}`, input, PLAN);
       } catch (e) {
         stop();
         if (stageRoute !== "local") throw e;
@@ -427,13 +506,17 @@ export async function compileCourse(p: {
     if (!outcome && task) outcome = { task, criteria: (plan?.outcome?.criteria ?? []).map(c => inline(c, 200).replace(/^[#>\s-]+/, "")).filter(Boolean).slice(0, 6) };
     const allowed = new Set(batch.map(k => k.id));
     const mappedHere = new Set<string>();
+    for (const b of plan?.background ?? []) { const t = inline(b, 120).replace(/^[#>\s-]+/, ""); if (t && !background.some(x => x.toLowerCase() === t.toLowerCase())) background.push(t); }
     for (const row of plan?.objectives ?? []) {
-      if (inventory.length >= maxObjectives) break;
       const refs = unique(row.references.filter(r => allowed.has(r)));
       const text = inline(row.text, 600);
       if (!text || (p.mode === "spec" && !p.expansion && !refs.length)) continue;
       for (const r of refs) { mapped.add(r); mappedHere.add(r); }
       if (inventory.some(o => o.text.toLowerCase() === text.toLowerCase() && o.references.join() === refs.join())) continue;
+      // Outside a specification, an objective that says what an earlier one says joins it: its passages become the earlier one's too.
+      const same = p.mode !== "spec" ? inventory.find(o => sameObjective(o.text, text)) : undefined;
+      if (same) { same.references = unique([...same.references, ...refs]); continue; }
+      if (inventory.length >= maxObjectives) continue;
       inventory.push({ id: idFor(refs[0], text), text, references: refs, search: inline(row.search, 180) });
     }
     if (p.mode === "spec" && !p.expansion) for (const k of batch) if (!mappedHere.has(k.id) && !/^#{1,6}\s+[^\n]+\s*$/.test(indexed.get(k.id)?.text ?? "")) omitted.add(k.id);
@@ -445,6 +528,21 @@ export async function compileCourse(p: {
   }
   if (!inventory.length) issues.push("No validated learning objectives were produced.");
 
+  if (p.confirm && !p.expansion) {
+    const planned = inventory.filter(o => !o.unmapped).length;
+    const groupsLeft = Math.ceil(planned / OBJECTIVES_PER_SYNTHESIS);
+    if (groupsLeft >= CONFIRM_GROUPS) {
+      const keepN = await p.confirm({ objectives: planned, groups: groupsLeft, calls: 2 * groupsLeft, callsSoFar: calls, usageSoFar: { costUsd: usage.costUsd }, elapsedMs: Date.now() - start, background: [...background] });
+      stop();
+      if (keepN === null) throw new CompileCancelled();
+      // Fewer objectives keeps the first ones planned: prerequisites come first in teaching order.
+      if (keepN < planned) {
+        let kept = 0;
+        for (let i = 0; i < inventory.length; i++) if (!inventory[i].unmapped && ++kept > Math.max(1, keepN)) inventory.splice(i--, 1);
+        issues.push(`Lessons were built for the first ${Math.max(1, keepN)} of ${planned} planned objectives, as chosen before compiling.`);
+      }
+    }
+  }
   const allowedIds = new Set(inventory.filter(o => !o.unmapped).map(o => o.id));
   const matches = new Map<string, Map<string, Context>>();
   const add = (id: string, passage: SourcePassage, uncertain: boolean) => {
@@ -494,13 +592,24 @@ export async function compileCourse(p: {
     await keep(key, result, route);
     return result;
   }
-  async function select(scope: CompileObjective[], passages: SourcePassage[], useModel: boolean) {
+  async function select(scope: CompileObjective[], all: SourcePassage[], useModel: boolean) {
+    // A heading on its own teaches nothing, so it is never evidence (it still travels with every passage as its heading).
+    const passages = all.filter(x => !/^#{1,6}\s+[^\n]+\s*$/.test(x.text));
     if (!passages.length) return;
+    // The passages the plan mapped an objective to, and their neighbours, are its evidence before
+    // any selection: an objective is never judged without the text it was written from.
+    const passageIds = new Set(passages.map(x => x.id));
+    for (const o of scope) for (const ref of o.references) {
+      if (!passageIds.has(ref)) continue;
+      for (const x of passageWindow(sources, ref, 1)) if (passageIds.has(x.id)) add(o.id, x, false);
+    }
+    // Text matching looks for the objective's words and the headings it was planned under.
+    const query = (o: CompileObjective) => [o.text, ...o.references.map(r => indexed.get(r)?.heading ?? "")].join(" ");
     for (const batch of groups(scope, 3)) {
       stop();
-      const candidates = unique(batch.flatMap(o => rankPassages(passages, o.text).slice(0, 2)));
+      const candidates = unique(batch.flatMap(o => rankPassages(passages, query(o)).slice(0, 4)));
       const fallback = () => {
-        for (const o of batch) for (const pass of rankPassages(candidates, o.text).slice(0, 2)) add(o.id, pass, true);
+        for (const o of batch) for (const pass of rankPassages(candidates, query(o)).slice(0, 3)) add(o.id, pass, true);
       };
       const schema = obj({ matches: arr(obj({ passage: { ...str, enum: candidates.map(c => c.id) }, objective: { ...str, enum: batch.map(o => o.id) }, uncertain: bool }), 8) });
       const input = { objectives: batch.map(o => ({ id: o.id, text: inline(o.text, 220) })), passages: candidates.map(c => excerpt(c, 360)) };
@@ -533,7 +642,7 @@ export async function compileCourse(p: {
       if (!result) { fallback(); continue; }
       for (const x of result.matches) add(x.objective, candidates.find(c => c.id === x.passage)!, x.uncertain);
       for (const o of batch.filter(o => !result!.matches.some(x => x.objective === o.id))) {
-        for (const pass of rankPassages(candidates, o.text).slice(0, 2)) add(o.id, pass, true);
+        for (const pass of rankPassages(candidates, query(o)).slice(0, 3)) add(o.id, pass, true);
       }
     }
   }
@@ -665,7 +774,8 @@ export async function compileCourse(p: {
   for (const [i, cohort] of cohorts.entries()) {
     stop();
     const label = `${i + 1}/${cohorts.length}`;
-    const packet = cohort.map(o => ({ objective: o.id, passages: [...(matches.get(o.id)?.values() ?? [])].sort((a, b) => Number(!!b.passage.url) - Number(!!a.passage.url)).slice(0, 6).map(x => ({ ...excerpt(x.passage, 1150), uncertain: x.uncertain })) }));
+    // Planned and selected passages first, then web pages, then text matches; whole sections where they fit.
+    const packet = cohort.map(o => ({ objective: o.id, passages: [...(matches.get(o.id)?.values() ?? [])].sort((a, b) => Number(a.uncertain) - Number(b.uncertain) || Number(!!b.passage.url) - Number(!!a.passage.url)).slice(0, 6).map(x => ({ ...excerpt(x.passage, 2400), uncertain: x.uncertain })) }));
     const packetIds = new Set(packet.flatMap(x => x.passages.map(k => k.id)));
     const scopes = new Set(cohort.map(o => o.id));
     const inspectedHere = [...inspected.values()].filter(r => packetIds.has(r.passage)).slice(-3).flatMap(inspect);
@@ -775,7 +885,8 @@ export async function compileCourse(p: {
     const own = byObjective.get(l.objective);
     for (const k of prerequisites.get(l.subskill) ?? []) {
       const id = objectiveOf.get(k), gap = `prerequisite ${id} is not verified`;
-      if (own && id && byObjective.get(id)?.gaps.length && !own.gaps.includes(gap)) own.gaps.push(gap);
+      // Recorded apart from the objective's own gaps: one weak lesson no longer unverifies every lesson after it.
+      if (own && id && (byObjective.get(id)?.gaps.length || byObjective.get(id)?.inherited?.length) && !own.inherited?.includes(gap)) (own.inherited ??= []).push(gap);
     }
   }
   stop();
@@ -783,7 +894,10 @@ export async function compileCourse(p: {
   const status = !inventory.length || p.truncated || localGap || availability.some(a => a.gaps.length) ? "partial" : "complete";
   const outcomeSection = outcome ? ["## Outcome", [outcome.task, ...(outcome.criteria.length ? ["", "Done well when:", ...outcome.criteria.map(c => `- ${c}`)] : [])].join("\n")] : [];
   const topicBody = [`# ${inline(p.title)}`, "## Overview", overview || "Compilation did not produce a verified overview.", ...outcomeSection, "## Objectives",
-    inventory.map(o => `- ${o.id}: ${o.text}`).join("\n"), "## Subskills", ...sections].join("\n\n");
+    inventory.map(o => `- ${o.id}: ${o.text}`).join("\n"),
+    // What the notes use but do not teach: shown so it can be revised elsewhere, never taught or assessed here.
+    ...(background.length ? ["## Assumed background", background.map(b => `- ${b}`).join("\n")] : []),
+    "## Subskills", ...sections].join("\n\n");
   metrics.elapsedMs = Date.now() - start;
   if (strategy !== "local") metrics.mainModel = mainIdentity();
   const staged: StagedCourse = { status, ...(outcome ? { outcome } : {}), inventory, sourceRevisions: [...sourceKeys], lessons, availability, issues, metrics, expansion: p.expansion };

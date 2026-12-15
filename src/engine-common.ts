@@ -10,7 +10,7 @@ import { Attempt, Grading, TASK_TYPES, TaskType } from "./evidence";
 import { Chat, Frontmatter, LearnerState, Mode, Question, SourceMode, fmStr, laterPart, mastery, setLevel, words } from "./formats";
 import { Decision, PolicyWeights, PrereqCheck } from "./policy";
 import { ActivityRecord } from "./configure";
-import { type CompileMetrics, type ExpansionRequest as CompileExpansionRequest } from "./compiler";
+import { type CompileEstimate, type CompileMetrics, type ExpansionRequest as CompileExpansionRequest } from "./compiler";
 import type { ResearchLimits } from "./compile-research";
 import type { SourceRevision } from "./compile-sources";
 import { PresentationDecision } from "./presentation";
@@ -225,6 +225,8 @@ export interface CompileRequest {
   truncated?: boolean;
   expansion?: CompileExpansionRequest;
   savedSources?: SourceRevision[];
+  /** Asked before lessons are written, when there are many: how many objectives to keep, or null to stop. */
+  confirm?: (e: CompileEstimate) => Promise<number | null>;
 }
 
 export interface CompileResult {

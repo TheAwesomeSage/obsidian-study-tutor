@@ -2463,3 +2463,38 @@ test("a mixed bank question asks which method first, marks the choice and the an
   const again = await engine.plan(dir, chatNow, "auto", "");
   assert.notEqual(again.action, "interleave");
 });
+
+test("a model's mark alone cannot carry a concept past level 3: level 4 needs one answer code checked, level 5 two", async () => {
+  const { checkedByCode, CHECKED_FOR } = await import("../src/evidence");
+  const model = { grading: "model" as const, verification: "unverified" as const };
+  const days = ["2026-11-10", "2026-11-10", "2026-11-12", "2026-11-12", "2026-11-12"];
+  const tasks = [undefined, undefined, undefined, "teach-back", "edge-case"] as const;
+  const run = (checked: number) => Array.from({ length: 5 }, (_, i) => attempt({ id: `m${i}`, timestamp: `${days[i]}T1${i}:00:00.000Z`, transfer: i === 2, ...(tasks[i] ? { taskType: tasks[i] } : {}), ...(i < checked ? {} : model) }));
+  const unverified = skillEvidence(run(0), 1);
+  assert.equal(unverified.independentCorrect, 5);
+  assert.equal(unverified.independentChecked, 0);
+  assert.equal(supportedLevel(unverified), 3, "five unaided answers a model marked, a delayed transfer among them: still 3");
+  assert.match(missingFor(unverified, 4), /one unaided answer the plugin checks itself/);
+  assert.equal(supportedLevel(skillEvidence(run(1), 1)), 4, "one bank answer marked by code is enough for 4");
+  assert.match(missingFor(skillEvidence(run(1), 1), 5), /one unaided answer the plugin checks itself/);
+  assert.equal(supportedLevel(skillEvidence(run(2), 1)), 5);
+  assert.deepEqual(CHECKED_FOR, { 4: 1, 5: 2 });
+  // A model's mark that a check verified counts; a self-rating never does.
+  assert.equal(checkedByCode({ grading: "model", verification: "verified" }), true);
+  assert.equal(checkedByCode({ grading: "symbolic", verification: "verified" }), true);
+  assert.equal(checkedByCode({ grading: "executed", verification: "verified" }), true);
+  assert.equal(checkedByCode({ grading: "self", verification: "verified" }), false);
+  assert.equal(checkedByCode(model), false);
+});
+
+test("the policy sets a bank question when only a code-checked answer stands between a concept and level 4", () => {
+  const s = skill({ n: 1, level: 3, supported: 3, independent: 2, independentCorrect: 2, independentChecked: 0, bankLeft: 2 });
+  const d = decide(input({ skills: [s] }));
+  assert.equal(d.action, "independent-practice");
+  assert.equal(d.local, "bank");
+  assert.match(d.reason, /checks itself/);
+  assert.equal(decide(input({ skills: [{ ...s, independentChecked: 1 }] })).action, "transfer");
+  assert.equal(decide(input({ skills: [{ ...s, independentChecked: 0, bankLeft: 0 }] })).action, "transfer", "with no bank question left, a transfer question is still set");
+  const { independentChecked: _, ...old } = s;
+  assert.equal(decide(input({ skills: [old] })).action, "transfer", "an input logged before the count existed reads as before");
+});

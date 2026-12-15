@@ -226,6 +226,11 @@ interface SkillEvidence {
   independent: number;
   /** Distinct questions with an independent fully correct answer. */
   independentCorrect: number;
+  /**
+   * Of those, the ones whose mark code made or confirmed (a bank answer key, SymPy, code tests),
+   * not a model's judgement alone. Level 4 and up need some of these.
+   */
+  independentChecked: number;
   /** Distinct days on which an independent success happened. */
   independentDays: number;
   /** An independent success on a transfer question, on a later day than the first independent success. */
@@ -326,7 +331,7 @@ export const PREDICTION_TARGET = "the next unassisted first answer on this conce
  */
 export function skillEvidence(attempts: Attempt[], skill: number, revision?: { at: string; why: string; refs?: string[] }, exams?: string[]): SkillEvidence {
   const mine = attempts.filter((a) => a.skill === skill && !a.probe).sort((a, b) => (a.timestamp < b.timestamp ? -1 : a.timestamp > b.timestamp ? 1 : 0));
-  const e: SkillEvidence = { graded: 0, correctAny: 0, partialAny: 0, independent: 0, independentCorrect: 0, independentDays: 0, delayedTransfer: false, recentFailures: 0, lapse: false, delayedLapse: false, estimate: null, brier: null, rated: 0, calibrationGap: null, last: null, lastResult: null, errors: {}, assistedCount: 0, exposedCount: 0, selfCount: 0, ungraded: 0, disputed: 0, inconclusive: 0, lastIndependent: null, lastIndependentSuccess: null, firstIndependentDay: null, firstIndependentSuccess: null, nextCheck: null, streakDays: 0, teachBack: false, edgeCase: false, untyped: 0, families: 0, recheck: null };
+  const e: SkillEvidence = { graded: 0, correctAny: 0, partialAny: 0, independent: 0, independentCorrect: 0, independentChecked: 0, independentDays: 0, delayedTransfer: false, recentFailures: 0, lapse: false, delayedLapse: false, estimate: null, brier: null, rated: 0, calibrationGap: null, last: null, lastResult: null, errors: {}, assistedCount: 0, exposedCount: 0, selfCount: 0, ungraded: 0, disputed: 0, inconclusive: 0, lastIndependent: null, lastIndependentSuccess: null, firstIndependentDay: null, firstIndependentSuccess: null, nextCheck: null, streakDays: 0, teachBack: false, edgeCase: false, untyped: 0, families: 0, recheck: null };
   const exposedOn = new Map<string, string>();
   const correctQs = new Set<string>();
   const partialQs = new Set<string>();
@@ -335,6 +340,7 @@ export function skillEvidence(attempts: Attempt[], skill: number, revision?: { a
   /** Families met in any graded attempt so far. A question from one of them is not a transfer. */
   const familiesSeen = new Set<string>();
   const familiesWon = new Set<string>();
+  const indCheckedQs = new Set<string>();
   const points: { ok: boolean; day: string; transfer: boolean; confidence: number | null; at: string; current: boolean }[] = [];
   for (const a of mine) {
     const d = day(a.timestamp);
@@ -377,6 +383,7 @@ export function skillEvidence(attempts: Attempt[], skill: number, revision?: { a
       points.push({ ok, day: d, transfer, confidence: a.confidence, at: a.timestamp, current: !revision || onCurrentVersion(a, revision) });
       if (ok) {
         indCorrectQs.add(question);
+        if (checkedByCode(a)) indCheckedQs.add(question);
         indDays.add(d);
         if (a.taskType === "teach-back") e.teachBack = true;
         if (a.taskType === "edge-case") e.edgeCase = true;
@@ -393,6 +400,7 @@ export function skillEvidence(attempts: Attempt[], skill: number, revision?: { a
   e.partialAny = [...partialQs].filter((q) => !correctQs.has(q)).length;
   e.independent = points.length;
   e.independentCorrect = indCorrectQs.size;
+  e.independentChecked = indCheckedQs.size;
   e.independentDays = indDays.size;
   const firstOk = points.find((p) => p.ok);
   e.delayedTransfer = !!firstOk && points.some((p) => p.ok && p.transfer && p.day > firstOk.day);
@@ -459,9 +467,24 @@ export function supportedLevel(e: SkillEvidence, taught = false): number {
   if (taught || e.graded > 0) level = 1;
   if (e.correctAny + e.partialAny >= 1) level = 2;
   if (e.correctAny >= 2) level = 3;
-  if (level === 3 && e.independentCorrect >= 2 && e.delayedTransfer && e.recentFailures < 2) level = 4;
-  if (level === 4 && e.independentCorrect >= 3 && e.independentDays >= 2 && e.recentFailures === 0 && e.teachBack && e.edgeCase) level = 5;
+  // A model's mark alone cannot carry a concept past 3: level 4 needs one unaided answer code
+  // checked, level 5 two. Older summaries without the count read as none.
+  const checked = e.independentChecked ?? 0;
+  if (level === 3 && e.independentCorrect >= 2 && checked >= CHECKED_FOR[4] && e.delayedTransfer && e.recentFailures < 2) level = 4;
+  if (level === 4 && e.independentCorrect >= 3 && checked >= CHECKED_FOR[5] && e.independentDays >= 2 && e.recentFailures === 0 && e.teachBack && e.edgeCase) level = 5;
   return level;
+}
+
+/** Unaided correct answers whose mark code made or confirmed, needed at levels 4 and 5. */
+export const CHECKED_FOR = { 4: 1, 5: 2 } as const;
+
+/**
+ * True when code made or confirmed the mark: an answer key, SymPy, a numeric check or tests that
+ * ran, or a model's mark that a check then verified. A model's judgement alone is not.
+ */
+export function checkedByCode(a: Pick<Attempt, "grading" | "verification">): boolean {
+  if (a.grading === "self") return false;
+  return a.grading !== "model" || a.verification === "verified";
 }
 
 /** In a sentence, what is still missing before `level` can be recorded. Empty when nothing is. */
@@ -474,6 +497,8 @@ export function missingFor(e: SkillEvidence, level: number, taught = false): str
   const wanted = level === 4 ? 2 : 3;
   if (e.correctAny < 2) need.push("two fully correct answers on different questions");
   if (e.independentCorrect < wanted) need.push(`${wanted - e.independentCorrect} more correct answer${wanted - e.independentCorrect === 1 ? "" : "s"} without help`);
+  const checkedWanted = CHECKED_FOR[level === 4 ? 4 : 5] - (e.independentChecked ?? 0);
+  if (checkedWanted > 0) need.push(`${checkedWanted === 1 ? "one" : checkedWanted} unaided answer${checkedWanted === 1 ? "" : "s"} the plugin checks itself (a question-bank answer, a maths check or code tests), not only a tutor's judgement`);
   if (!e.delayedTransfer) need.push("a correct transfer question on a later day");
   if (level === 5 && e.independentDays < 2) need.push("unaided success on two different days");
   if (e.recentFailures >= (level === 4 ? 2 : 1)) need.push("recent unaided answers to come out right");

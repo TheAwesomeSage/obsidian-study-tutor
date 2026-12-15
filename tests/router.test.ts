@@ -190,7 +190,7 @@ test("placement sets starting levels in code and then hands over to the tutor", 
   let r = await engine.placementTurn(dir, chat, "");
   assert.match(r!.reply, /\*\*Placement\*\* · 2 quick questions[\s\S]*Which map is linear\?/);
   r = await engine.placementTurn(dir, chat, "the second one");
-  assert.match(r!.reply, /Reply with one letter/);
+  assert.match(r!.reply, /Start your answer with one letter[\s\S]*Which map is linear\?[\s\S]*B\. \$f\(x\)=3x\$/, "the question and its options are shown again");
   r = await engine.placementTurn(dir, chat, "B");
   assert.match(r!.reply, /^\*\*Correct\.\*\*[\s\S]*dim\\ker/);
   r = await engine.placementTurn(dir, chat, "5");

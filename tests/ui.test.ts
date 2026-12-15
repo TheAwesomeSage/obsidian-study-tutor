@@ -1442,3 +1442,32 @@ test('closing a code workspace before its preparation completes never starts gen
   workspace.dispose();release();await tick();
   assert.equal(calls,0);
 });
+
+test("placement offers I'm new to this beside Skip pretest, and it starts teaching with nothing marked", async () => {
+  const fs = new MemFS();
+  let plugin: any = null;
+  const app = makeApp(fs, [], [], () => plugin);
+  plugin = new (StudyTutorPlugin as any)(app, { id: "study-tutor" }) as StudyTutorPlugin;
+  await plugin.onload();
+  await tick();
+  const out = parseCompileOutput(COMPILED);
+  await plugin.store.saveCompiled({ title: "Linear maps", fm: { source: "notes", subject: out.subject, kind: "subject" }, topicBody: out.topicBody, questionsBody: out.questionsBody, target: 4 });
+  let calls = 0;
+  plugin.engine.call = async () => { calls++; return { text: "ok", usage: { input: 0, cacheRead: 0, cacheWrite: 0, output: 0, costUsd: 0, calls: 1 } }; };
+  plugin.opts.codePlacement = true;
+  const view: any = await plugin.activateView();
+  const root = view.contentEl;
+  await view.reload();
+  $$(root, ".st-tile")[0].click();
+  await tick(40);
+  button(root, "Start session").click();
+  await tick(80);
+  assert.match($(root, ".st-messages").textContent, /Placement[\s\S]*I'm new to this/);
+  const labels = $$(root, ".st-quick .st-btn").map((b: any) => b.textContent.trim());
+  assert.ok(labels.includes("Skip pretest") && labels.includes("I'm new to this"), labels.join(", "));
+  button(root, "I'm new to this").click();
+  await tick(80);
+  assert.match($(root, ".st-messages").textContent, /start from the beginning with \*{0,2}Definition of a linear map/);
+  assert.ok(!$$(root, ".st-quick .st-btn").some((b: any) => b.textContent.trim() === "I'm new to this"), "the button goes once placement ends");
+  assert.equal(calls, 0, "no model call");
+});

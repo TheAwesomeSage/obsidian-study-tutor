@@ -654,6 +654,8 @@ export class StudyScreen implements Screen {
       if (v.chat && fmStr(v.chat.fm, "placement") === "on") {
         const skip = button(q, { label: "Skip pretest", icon: "skip-forward", tone: "ghost", onClick: () => void this.send("Skip pretest") });
         skip.disabled = this.busy;
+        const fresh = button(q, { label: "I'm new to this", icon: "sprout", tone: "ghost", title: "Skip placement and start from the beginning. Nothing is marked.", onClick: () => void this.send("I'm new to this") });
+        fresh.disabled = this.busy;
       }
     }
     if (!probe && !assess) {

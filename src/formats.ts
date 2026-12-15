@@ -906,6 +906,20 @@ export function formatQuizQuestion(q: Question, s: LearnerState): string {
 
 /** A reply such as "b", "(B)" or "B. because..." read as a multiple-choice letter; null if it is not one. */
 export function parseMcqReply(reply: string, optionCount: number): string | null {
+  // "option B", "answer: B", "I think B", "I'd go with (B)": the letter after a lead-in, then whatever reason follows.
+  // A lower-case letter counts only in brackets or on its own: "I think a pointer…" is not option A.
+  const led = /^\s*(?:[Ii]\s+think|[Ii]'?d\s+(?:say|go\s+(?:with|for))|[Ii]\s+(?:choose|pick|say)|[Mm]y\s+answer\s+is|(?:[Tt]he\s+)?[Aa]nswer(?:\s+is)?\s*:?|[Oo]ption|[Cc]hoice)\s+(?:\(([A-Za-z])\)|([A-Z])|([a-z])(?=\s*$|[.):,;!?]))(?=[.):,;!?\s]|[-–—]|$)/.exec(reply);
+  if (led) {
+    const letter = (led[1] ?? led[2] ?? led[3]).toUpperCase();
+    const idx = letter.charCodeAt(0) - 65;
+    return idx >= 0 && idx < optionCount ? letter : null;
+  }
+  // "B because…", "B - the stack…", "B since…": a capital letter, then a word that can only start a reason.
+  const reason = /^\s*\(?([A-Z])\)?\s*(?:[-–—]\s|\s+(?:because|since|as|cause|coz|bc|so|due)\b)/.exec(reply);
+  if (reason) {
+    const idx = reason[1].charCodeAt(0) - 65;
+    return idx >= 0 && idx < optionCount ? reason[1] : null;
+  }
   const m = /^\s*\(?([A-Za-z])\)?(?:[.):,]|\s|$)/.exec(reply);
   if (!m) return null;
   const letter = m[1].toUpperCase();

@@ -1944,7 +1944,8 @@ async function twoTopics(twinLevel: number | null, structure = "first-order-deca
   const ns = await t.store.loadState(nuclear, 4);
   ns.levels = { 1: twinLevel };
   if (twinLevel !== null && twinLevel >= 3) ns.attempts = [
-    attempt({id:"known-1",skill:1,concept:ns.concepts[1],result:"correct",timestamp:"2026-11-08T10:00:00.000Z"}),
+    // A bank answer, marked by code: level 4 needs one (evidence.ts CHECKED_FOR).
+    attempt({id:"known-1",skill:1,concept:ns.concepts[1],result:"correct",grading:"deterministic",verification:"verified",timestamp:"2026-11-08T10:00:00.000Z"}),
     attempt({id:"known-2",skill:1,concept:ns.concepts[1],result:"correct",transfer:true,timestamp:"2026-11-10T10:00:00.000Z"}),
   ];
   await t.store.saveState(nuclear, ns);
@@ -2054,4 +2055,53 @@ test("independence metrics stop at the first qualifying answer, not the end of i
   const e=skillEvidence(xs,1);
   assert.equal(e.firstIndependentSuccess,xs[0].timestamp);
   assert.deepEqual(timeToIndependence(xs,1,e.firstIndependentSuccess),{attempts:1,days:0,bridgedFrom:""});
+});
+
+test("placement for a beginner: I'm new to this ends it unmarked, a letter with a reason is read, and a re-prompt repeats the options", async () => {
+  const fresh = async () => {
+    const t = await setup();
+    const path = await t.chatIn("tutor");
+    const state = await t.store.loadState(t.dir, 4);
+    for (const n of Object.keys(state.levels)) state.levels[Number(n)] = null;
+    await t.store.saveState(t.dir, state);
+    const first = await t.engine.study(t.dir, path, "");
+    return { t, path, first };
+  };
+  const a = await fresh();
+  assert.match(a.first.reply, /I'm new to this/);
+  const r = await a.t.engine.study(a.t.dir, a.path, "I'm new to this");
+  assert.match(r.reply, /start from the beginning/);
+  assert.equal(r.state.attempts.length, 0, "nothing is marked");
+  assert.ok(Object.values(r.state.levels).every(l => l === null), "no level is set from nothing");
+  assert.equal(r.state.focus, Math.min(...Object.keys(r.state.names).map(Number)));
+  assert.equal((await a.t.store.loadChat(a.path)).fm.placement, "done");
+  assert.equal(a.t.calls.length, 0);
+
+  // An answer that starts with a word is asked again, with the question and its options shown again.
+  const b = await fresh();
+  const chat = await b.t.store.loadChat(b.path);
+  const pending = (await b.t.store.loadQuestions(b.t.dir)).find(x => x.id === chat.fm.card)!;
+  assert.equal(pending.type, "mcq", "the fixture opens placement with a multiple-choice question");
+  {
+    const again = await b.t.engine.study(b.t.dir, b.path, "Not sure, maybe the second one");
+    assert.match(again.reply, /Start your answer with one letter/);
+    assert.ok(pending.options.every(o => again.reply.includes(o.replace(/^[A-Z][.)]\s*/, "").slice(0, 12))), "the options are shown again");
+    const letter = F.mcqLetter(pending.answer);
+    const marked = await b.t.engine.study(b.t.dir, b.path, `${letter} because that is how it is defined`);
+    assert.match(marked.reply, /Correct/);
+    assert.equal(marked.attempt?.answer, `${letter} because that is how it is defined`);
+  }
+});
+
+test("placement asks at most eight questions, spread across the topic in teaching order", async () => {
+  const { spreadPlacement, PLACEMENT_MAX, NEW_TO_THIS } = await import("../src/engine-bank");
+  const subskills = Array.from({ length: 54 }, (_, i) => i + 1);
+  const asked = spreadPlacement(subskills, PLACEMENT_MAX);
+  assert.equal(asked.length, 8);
+  assert.equal(asked[0], 1, "the first subskill, where prerequisites start");
+  assert.equal(asked.at(-1), 54);
+  assert.deepEqual(spreadPlacement([1, 2, 3], 8), [1, 2, 3]);
+  for (const s of ["I'm new to this", "im new to this!", "new to this", "I am completely new to this", "never studied this", "start from scratch", "beginner"]) assert.ok(NEW_TO_THIS.test(s), s);
+  for (const s of ["B", "I'm new to this topic but B", "skip"]) assert.ok(!NEW_TO_THIS.test(s), s);
+  for (const [reply, want] of [["B because the stack grows down", "B"], ["B - it frees the block", "B"], ["option b", "B"], ["Answer: A", "A"], ["I think (c) since", "C"], ["A matrix is a grid", null], ["I think a pointer stores an address", null], ["E because", null]] as const) assert.equal(F.parseMcqReply(reply, 4), want, reply);
 });

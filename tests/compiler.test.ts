@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { CompileCancelled, STAGE_VERSIONS, checkpointKey, compileCourse, type CompilerCache } from "../src/compiler";
+import { CompileCancelled, DEFAULT_RATES, STAGE_VERSIONS, checkpointKey, compileCourse, describeEstimate, nextRates, objectiveBudget, sameObjective, type CompilerCache } from "../src/compiler";
 import { parseTopic } from "../src/formats";
 import { canonicalPage, publicIPv4, readablePage, type ResearchProvider } from "../src/compile-research";
 import { indexSource, passageWindow } from "../src/compile-sources";
@@ -163,7 +163,8 @@ test("hybrid: an Ollama that is not running falls back to original source passag
     assert.deepEqual([localCalls, c.n.select, r.staged.metrics.localEscalations], [1, 0, 0], failure.message);
     assert.equal(r.staged.metrics.strategy, "hybrid", "hybrid is the default: the split used before strategies existed");
     assert.ok(r.staged.issues.some(x => /deterministic passages/.test(x)));
-    assert.ok(packet.some((x: any) => x.text.includes("T(x) = 0") && x.uncertain));
+    // The passage the plan mapped the objective to is its evidence whatever selection does, and is not flagged as a guess.
+    assert.ok(packet.some((x: any) => x.text.includes("T(x) = 0") && !x.uncertain));
   }
 });
 
@@ -541,7 +542,7 @@ test("invalid or failed lesson synthesis is never saved as a checkpoint", async 
   assert.equal(good.staged.status, "complete");
 });
 
-test("an objective whose prerequisite is not verified stays partial", async () => {
+test("a prerequisite's gap is inherited, not counted as the dependent objective's own gap", async () => {
   const note = { name: "Kernel notes", path: "Math/Kernel notes.md", text: "A1: Compute the kernel of the shear.\n\nA2: Compute the kernel of the projection." };
   const synth = (input: any, reply: any) => ({ ...reply, units: reply.units.map((u: any, i: number) => i ? { ...u, prerequisites: [input.objectives[0].id] } : u) });
   const verified = await run({ material: [note], call: fake({ synth }) });
@@ -551,7 +552,9 @@ test("an objective whose prerequisite is not verified stays partial", async () =
   const r = await run({ material: [note], call: fake({ synth, audit }) });
   const [first, second] = r.staged.inventory.map(o => r.staged.availability.find(a => a.objective === o.id)!);
   assert.deepEqual(first.gaps, ["The worked example skips a step."]);
-  assert.deepEqual(second.gaps, [`prerequisite ${first.objective} is not verified`]);
+  // The prerequisite's gap is recorded on the dependent objective, apart from its own gaps: it does not unverify it.
+  assert.deepEqual(second.gaps, []);
+  assert.deepEqual(second.inherited, [`prerequisite ${first.objective} is not verified`]);
   assert.equal(second.lessons.length, 1, "the dependent lesson is kept");
   assert.equal(r.staged.status, "partial");
 });
@@ -755,7 +758,7 @@ test("backward design: synthesis is told the outcome only when there is one, a r
 
   // Long material is planned in batches; every batch after the first is given the outcome.
   const batches = counted();
-  const long = Array.from({ length: 2 }, (_, k) => ({ name: `Long notes ${k}`, path: `Math/Long ${k}.md`, text: Array.from({ length: 40 }, (_, i) => `C${k}.${i}: Compute the kernel of map number ${k * 40 + i}, ${"with a long description of its matrix entries ".repeat(6)}`).join("\n\n") }));
+  const long = Array.from({ length: 2 }, (_, k) => ({ name: `Long notes ${k}`, path: `Math/Long ${k}.md`, text: Array.from({ length: 40 }, (_, i) => `C${k}.${i}: Compute the kernel of map number ${k * 40 + i}, ${"with a long description of its matrix entries ".repeat(18)}`).join("\n\n") }));
   await run({ call: batches.call, material: long, singlePassWords: 10 });
   assert.ok(batches.inputs.plan.length > 1, "long material is planned in more than one batch");
   for (const input of batches.inputs.plan.slice(1)) assert.ok(input.outcome?.task, "a later batch plans against the stated outcome");
@@ -768,4 +771,129 @@ test("a proposed deep structure is written only when it is on the list", async (
   assert.deepEqual(lines, ["structure: first-order-decay"], "an invented slug is dropped, never written");
   const topic = parseTopic(`# Linear maps\n\n${r.topicBody}`);
   assert.equal(topic.subskills.filter((k) => k.structure).length, 1);
+});
+
+// ---------- Software Systems run-through: evidence packets, objective budget, cost preview ----------
+
+const pointerNote = { name: "Pointers", path: "Systems/Pointers.md", text: [
+  "# Pointers", "",
+  "A pointer stores the address of another object. Key points:", "",
+  "- `int *p = &x;` makes p point at x",
+  "- `*p` reads the value stored at that address",
+  "- a null pointer points at no object", "",
+  "Dereferencing a null pointer is undefined behaviour, so check before you dereference.", "",
+  "## Arrays", "",
+  "An array name decays to a pointer to its first element when passed to a function.",
+].join("\n") };
+
+test("notes keep a bulleted definition in one passage; specifications are still cut clause by clause", () => {
+  const sections = indexSource(pointerNote, "sections").passages.map(p => p.text.trim());
+  assert.equal(sections.length, 5);
+  assert.match(sections[1], /^A pointer stores[\s\S]*- `int \*p[\s\S]*- `\*p` reads[\s\S]*- a null pointer/);
+  assert.equal(indexSource(pointerNote).passages.length, 8, "the default stays clause by clause");
+  assert.notEqual(indexSource(pointerNote, "sections").id, indexSource(pointerNote).id, "a sections revision never overwrites the saved clause revision");
+  const spec = indexSource({ name: "Spec", text: "Intro:\n1.1 Define a pointer.\n1.2 Use one." }, "sections").passages.map(p => p.text.trim());
+  assert.deepEqual(spec, ["Intro:", "1.1 Define a pointer.", "1.2 Use one."], "labelled clauses start their own passage in either mode");
+});
+
+test("an objective's packet holds the passage it was planned from and its neighbours, whatever selection picks", async () => {
+  // The planner maps one objective to the bulleted definition only; the null-pointer sentence after it must come along.
+  const plan = (input: any) => {
+    const def = input.passages.find((p: any) => p.text.startsWith("A pointer stores"));
+    return { outcome: { task: "Use pointers safely", criteria: [] }, objectives: [{ text: "Explain what dereferencing a null pointer does", references: [def.id], search: "" }] };
+  };
+  const call = (base: Model): Model => async o => (o.jsonSchema as any).properties.objectives ? { structured: plan(JSON.parse(o.input)), text: "", usage: zeroUsage() } : base(o);
+  // A selector that always picks the last candidate, as a weak local model might.
+  const wrong: Model = async o => {
+    const input = JSON.parse(o.input);
+    if ((o.jsonSchema as any).properties.matches) return { structured: { matches: input.objectives.map((x: any) => ({ objective: x.id, passage: input.passages.at(-1).id, uncertain: false })) }, text: "", usage: zeroUsage() };
+    return fake()(o);
+  };
+  for (const local of [undefined, localFrom(wrong)]) {
+    const seen: any[] = [];
+    // The auditor finds the evidence sufficient only when the sentence that teaches it is in the packet.
+    const audit = (input: any, reply: any) => ({ rows: reply.rows.map((r: any, i: number) => input.packet[i].passages.some((p: any) => /undefined behaviour/.test(p.text)) ? r : { ...r, gap: "Sources insufficient: never says what dereferencing null does." }) });
+    const r = await run({ material: [pointerNote], singlePassWords: 2, local, call: call(fake({ seen, audit })) });
+    const packet = seen.find(x => x.packet).packet[0].passages;
+    assert.ok(packet.some((x: any) => x.text.startsWith("A pointer stores") && !x.uncertain), "the planned passage, not flagged as a guess");
+    assert.ok(packet.some((x: any) => /undefined behaviour/.test(x.text) && !x.uncertain), "its neighbour comes along");
+    assert.ok(!packet.some((x: any) => /^#/.test(x.text)), "a bare heading is not evidence");
+    assert.deepEqual(r.staged.availability[0].gaps, []);
+    assert.equal(r.staged.status, "complete");
+  }
+});
+
+test("one weak lesson at the root of a chain leaves the rest verified, with the inherited gap recorded", async () => {
+  const note = { name: "Chain", path: "Systems/Chain.md", text: ["A1: Declare a pointer.", "A2: Dereference a pointer.", "A3: Do pointer arithmetic.", "A4: Walk an array with a pointer."].join("\n\n") };
+  const synth = (input: any, reply: any) => ({ ...reply, units: reply.units.map((u: any, i: number) => i ? { ...u, prerequisites: [input.objectives[i - 1].id] } : u) });
+  const audit = (_: any, reply: any) => ({ rows: reply.rows.map((r: any, i: number) => i ? r : { ...r, gap: "No worked example." }) });
+  const r = await run({ material: [note], call: fake({ synth, audit }) });
+  const rows = r.staged.inventory.map(o => r.staged.availability.find(a => a.objective === o.id)!);
+  assert.deepEqual(rows.map(a => a.gaps.length), [1, 0, 0, 0]);
+  assert.deepEqual(rows.map(a => a.inherited?.length ?? 0), [0, 1, 1, 1], "the gap is carried down the chain as information");
+  assert.equal(r.staged.status, "partial");
+});
+
+test("notes are planned in one call, held to an objective budget, and near-duplicates merge", async () => {
+  // 30 short bullet-free paragraphs, each a separate objective to the fake planner, plus a reworded duplicate.
+  const words = "fifo lottery stride priority roundrobin multilevel feedback fairshare deadline earliest rate monotonic gang affinity migration preemption quantum aging starvation convoy inversion inheritance ceiling spinlock mutex semaphore barrier condvar futex rcu".split(" ");
+  const paras = words.map((w, i) => `Section ${i}: the ${w} scheduler and when ${w} beats alternatives in practice`);
+  paras.push("Section 0 again: the fifo scheduler and when fifo beats alternatives in real practice");
+  const note = { name: "Sched", path: "Systems/Sched.md", text: paras.join("\n\n") };
+  const c = counted();
+  const r = await run({ material: [note], singlePassWords: 10, call: c.call });
+  assert.equal(c.n.plan, 1, "one planning call sees the whole note");
+  assert.equal(c.inputs.plan[0].objectiveBudget, 8);
+  assert.equal(r.staged.inventory.length, 8);
+  const first = r.staged.inventory[0];
+  assert.equal(first.references.length, 2, "the reworded duplicate joined the first objective");
+});
+
+test("background the notes only mention is listed, never taught", async () => {
+  const withBackground: Model = async o => {
+    const r = await fake()(o);
+    if ((o.jsonSchema as any).properties.objectives) (r.structured as any).background = ["argc and argv", "malloc", "void* pointers"];
+    return r;
+  };
+  const r = await run({ material: [pointerNote], call: withBackground });
+  assert.match(r.topicBody, /## Assumed background\n\n- argc and argv\n- malloc\n- void\* pointers\n\n## Subskills/);
+  const topic = parseTopic(`---\ntitle: x\n---\n${r.topicBody}`);
+  assert.ok(!topic.subskills.some(s => /argc|malloc|void/.test(s.name)));
+  // Old plans without `background` still pass the schema.
+  assert.ok((await run({ material: [pointerNote] })).staged.inventory.length > 0);
+});
+
+test("a large compile asks before writing lessons: cancel spends nothing more, and a smaller number keeps the first objectives", async () => {
+  const calls = ["open", "read", "write", "close", "fork", "exec", "wait", "pipe", "dup", "kill", "mmap", "brk", "stat", "lseek", "ioctl", "poll", "select", "socket", "bind", "listen"];
+  // About 2,600 words, so the budget (26) allows all 20 objectives: 4 lesson groups.
+  const paras = calls.map((c, i) => `Item ${i}: describe system call ${c} carefully.${` ${c}`.repeat(120)}`).join("\n\n");
+  const note = { name: "Calls", path: "Systems/Calls.md", text: paras };
+  const asked: any[] = [];
+  const stopped = counted();
+  await assert.rejects(run({ material: [note], call: stopped.call, confirm: async e => { asked.push(e); return null; } }), CompileCancelled);
+  assert.equal(asked.length, 1);
+  assert.deepEqual([asked[0].objectives, asked[0].groups, asked[0].calls], [20, 4, 8]);
+  assert.deepEqual([stopped.n.synth, stopped.n.audit], [0, 0], "cancelling spends nothing on lessons");
+  const kept = counted();
+  const r = await run({ material: [note], call: kept.call, confirm: async () => 6 });
+  assert.equal(r.staged.inventory.length, 6);
+  assert.equal(kept.n.synth, 1);
+  assert.ok(r.staged.issues.some(x => /first 6 of 20/.test(x)));
+  // A small compile does not ask.
+  let small = 0;
+  await run({ confirm: async () => { small++; return null; } });
+  assert.equal(small, 0);
+});
+
+test("the estimate uses this computer's past compiles, and leaves out a cost of zero", () => {
+  const e = { objectives: 25, groups: 5, calls: 10, callsSoFar: 1, usageSoFar: { costUsd: 0.1 }, elapsedMs: 30_000, background: ["malloc"] };
+  assert.equal(describeEstimate(e, DEFAULT_RATES), "25 objectives planned. Writing their lessons takes about 10 more model calls, about 11 min, about $1.20 (a first guess). Assumed background, not taught: malloc.");
+  const r = nextRates(DEFAULT_RATES, { groups: 4, groupsReused: 0, elapsedMs: 4 * 60_000, costUsd: 0 });
+  assert.deepEqual(r, { msPerGroup: 60_000, usdPerGroup: 0, runs: 1 });
+  assert.equal(describeEstimate(e, r), "25 objectives planned. Writing their lessons takes about 10 more model calls, about 5 min. Assumed background, not taught: malloc.");
+  assert.deepEqual(nextRates(r, { groups: 3, groupsReused: 3, elapsedMs: 1000, costUsd: 0 }), r, "a compile that reused every group changes nothing");
+  assert.equal(objectiveBudget(2961), 30);
+  assert.equal(objectiveBudget(200), 8);
+  assert.ok(sameObjective("Explain how fork creates a child process", "Explain how fork() creates a new child process"));
+  assert.ok(!sameObjective("Explain how fork creates a child process", "Explain how exec replaces a process image"));
 });
